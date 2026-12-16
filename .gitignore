@@ -1,0 +1,7 @@
+.DS_Store
+*.app/
+*.dmg
+*.zip
+*.cdws
+*.plist.bak
+Backups/
