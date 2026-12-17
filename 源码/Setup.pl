@@ -133,11 +133,11 @@ sub stopped {
 sub known {
  my ($src,$data)=@_;
  return 1 if $data eq readfile("$src/Legacy.js");
- for my $suffix ('',qw(29 28 27 26 24 202)){
+ for my $suffix ('',qw(215Triples 215External 215Outer 215 214 213 212 211 29 28 27 26 24 202)){
    my ($a,$b)=split /__TOOL_REQUEST__/,readfile("$src/Engine$suffix.js"),-1;
    next unless defined $b;
    return 1 if index($data,$a)==0 && substr($data,-length($b)) eq $b &&
-     substr($data,length($a),length($data)-length($a)-length($b))=~/^CDRBOX1:[a-zA-Z0-9:.]{1,160}$/;
+     substr($data,length($a),length($data)-length($a)-length($b))=~/^CDRBOX1:[a-zA-Z0-9:.]{1,700}$/;
  }
  return 0;
 }

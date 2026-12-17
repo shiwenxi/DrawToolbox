@@ -1,6 +1,7 @@
 // 绘图工具箱 · macOS arm64 / AppKit
 #if __has_include(<Cocoa/Cocoa.h>)
 #import <Cocoa/Cocoa.h>
+#import <Vision/Vision.h>
 #import <QuartzCore/QuartzCore.h>
 #import <ApplicationServices/ApplicationServices.h>
 #else
@@ -43,7 +44,7 @@ static NSString *installedError(NSString*cmd){
  if(![fm createDirectoryAtPath:root() withIntermediateDirectories:YES attributes:nil error:NULL])return @"不能写入 CDR 脚本目录。";
  NSString *current=readJS(dst);
  if([current hasPrefix:@"// DRAWBAR 2."]){
-   NSString *template=[current hasPrefix:@"// DRAWBAR 2.0.2"]?readJS(resource(@"Engine202")):[current hasPrefix:@"// DRAWBAR 2.4"]?readJS(resource(@"Engine24")):[current hasPrefix:@"// DRAWBAR 2.6"]?readJS(resource(@"Engine26")):[current hasPrefix:@"// DRAWBAR 2.7"]?readJS(resource(@"Engine27")):[current hasPrefix:@"// DRAWBAR 2.8"]?readJS(resource(@"Engine28")):[current hasPrefix:@"// DRAWBAR 2.9"]?readJS(resource(@"Engine29")):src;
+   NSString *template=[current hasPrefix:@"// DRAWBAR 2.0.2"]?readJS(resource(@"Engine202")):[current hasPrefix:@"// DRAWBAR 2.4"]?readJS(resource(@"Engine24")):[current hasPrefix:@"// DRAWBAR 2.6"]?readJS(resource(@"Engine26")):[current hasPrefix:@"// DRAWBAR 2.7"]?readJS(resource(@"Engine27")):[current hasPrefix:@"// DRAWBAR 2.8"]?readJS(resource(@"Engine28")):[current hasPrefix:@"// DRAWBAR 2.9"]?readJS(resource(@"Engine29")):[current hasPrefix:@"// DRAWBAR 2.11"]?readJS(resource(@"Engine211")):[current hasPrefix:@"// DRAWBAR 2.12"]?readJS(resource(@"Engine212")):[current hasPrefix:@"// DRAWBAR 2.13"]?readJS(resource(@"Engine213")):[current hasPrefix:@"// DRAWBAR 2.14"]?readJS(resource(@"Engine214")):[current hasPrefix:@"// DRAWBAR 2.15 · macOS\n"]?readJS(resource(@"Engine215")):[current hasPrefix:@"// DRAWBAR 2.15 · macOS · Outer"]?readJS(resource(@"Engine215Outer")):[current hasPrefix:@"// DRAWBAR 2.15 · macOS · External"]?readJS(resource(@"Engine215External")):[current hasPrefix:@"// DRAWBAR 2.15 · macOS · Triples"]?readJS(resource(@"Engine215Triples")):src;
    NSArray *pieces=[template componentsSeparatedByString:@"__TOOL_REQUEST__"];
    if(pieces.count!=2||![current hasPrefix:pieces[0]]||![current hasSuffix:pieces[1]])return @"同名脚本已改动，未覆盖。";
  }
@@ -56,7 +57,7 @@ static NSString *installedError(NSString*cmd){
    if(![current isEqualToString:readJS(bak)])return @"备份校验失败。";
  }
  // Only fixed, validated command tokens can reach the generated script.
- if(![cmd hasPrefix:@"CDRBOX1:"]||cmd.length>160)return @"指令长度错误。";
+ if(![cmd hasPrefix:@"CDRBOX1:"]||cmd.length>700)return @"指令长度错误。";
  for(NSUInteger i=0;i<cmd.length;i++){
    unichar u=[cmd characterAtIndex:i];if(!u||u>127||!strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789:.",u))return @"无效指令。";
  }
@@ -168,9 +169,13 @@ static NSButton* key(NSView*v,NSRect r,NSString*txt,NSString*symbol,id obj, SEL 
  if(symbol){b.image=[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:txt];b.imagePosition=txt.length?2:1;}
  [v addSubview:b];return b;
 }
+#import "EANLayout.inc"
+#import "BarcodeView.inc"
+#import "Vision.inc"
+#import "PhotoBars.inc"
 static NSTextField *entry(NSView*v,NSRect f,NSString*text,id obj,SEL action){
  NSView*wrap=[[NSView alloc]initWithFrame:f];tone(wrap,@"171B1F",7);[v addSubview:wrap];
- NSTextField*t=[[NSTextField alloc]initWithFrame:RECT(5,(f.size.height-18)/2,f.size.width-10,19)];
+ NSTextField*t=[((action==@selector(refreshBarcode:)||action==@selector(searchFont:))?[LiveNumber alloc]:[NSTextField alloc]) initWithFrame:RECT(5,(f.size.height-18)/2,f.size.width-10,19)];
  t.bezeled=NO;t.drawsBackground=NO;t.editable=YES;t.selectable=YES;t.font=[NSFont monospacedSystemFontOfSize:13 weight:.15];t.textColor=C(white);t.alignment=1;t.stringValue=text;t.target=obj;t.action=action;[wrap addSubview:t];return t;
 }
 static NSPopUpButton* popup(NSView*v,double x,double y,double w,NSArray*list,NSInteger def,id obj){
@@ -178,7 +183,34 @@ static NSPopUpButton* popup(NSView*v,double x,double y,double w,NSArray*list,NSI
 }
 static void rule(NSView*v,CGFloat y){NSView*l=[[NSView alloc]initWithFrame:RECT(14,y,W-28,1)];tone(l,@"41474D",0);[v addSubview:l];}
 #import "AppDrag.inc"
+#if !__has_include(<Cocoa/Cocoa.h>)
+@interface NSSlider:NSControl
+@property double doubleValue,minValue,maxValue;
+@property(getter=isContinuous) BOOL continuous;
+@end
+@interface NSPopUpButton(Audit)
+- (void)removeAllItems;
+@end
+#endif
 @interface Controller:NSObject<NSApplicationDelegate>{
+ Surface*subMeasure,*subColor,*mixer;
+ NSButton *measureGroup,*colorGroup,*groundTab,*destChip,*originChip,*resultChip,*commitMix,*mixBack,*pickRow,*mixReset;
+ NSTextField *mixTitle,*mixInfo,*mixHint,*channels[4],*mixPrompt;
+ NSSlider*sliders[4];NSPopUpButton*mixPalette;
+ Ink4 groundInk,mixInk;
+ BOOL chooseDestination,mixPicking,armed;
+ Surface*auditPage;
+ NSButton *auditTab,*chips[6],*lines[6],*mergeBtn,*replaceBtn,*selectBtn;
+ NSPopUpButton *areaMenu,*filterMenu,*partMenu,*clientMenu;
+ NSTextField *overview,*countsLabel,*auditPageNo,*targetInk,*clientName,*detailLabel,*emptyLabel;
+ NSArray *auditRows,*visibleRows,*auditChoice,*clients;
+ NSString *auditHash,*auditToken,*summaryText;
+ NSInteger batchIndex,auditChange;
+ Surface*barcodePage;NSButton *eanTab,*checkKey,*newEAN,*editEAN;
+ BarcodeView*barcodePreview;NSTextField*numberBox,*sizesEAN[6],*barcodeNote,*frameHeight,*frameWidth;NSButton*lockEAN[8],*autoEAN[8],*centerKey;BOOL centerEAN;NSTextField*digitBox[4];unsigned eanLocks,eanAuto;double layoutEAN[9],originalEAN[9];int pendingSize,lastSize;NSString*layoutError;
+ NSTextField*fontSearch;Surface*fontList;NSArray*fontFamilies;NSButton*fontMatches[6];
+ BOOL scanningEAN;NSOperationQueue*visionQueue;
+ NSPopUpButton*barcodeFont;NSString*correctEAN,*typeLayout;BOOL readingEAN,externalEAN;double photoW,photoH;NSInteger eanChange;
  Bar*panel,*dragPanel;Surface*rootView,*measureView,*colorView,*helpView;
  NSButton *toggle,*palTab,*radTab,*diaTab,*runBtn,*measureBtn,*pin,*seedKey,*inkKey,*schemeButtons[20],*choiceBtn,*libraries[5];
  NSTextField *inkEntry,*status,*gap,*seedEntry,*chosenLabel,*sourceLabels[4],*rowNames[4],*pageLabel,*heading,*access,*kindTitle,*scopeTitle,*axisTitle,*hint;
@@ -222,17 +254,25 @@ static void rule(NSView*v,CGFloat y){NSView*l=[[NSView alloc]initWithFrame:RECT(
  panel.title=@"绘图工具箱";panel.floatingPanel=YES;panel.becomesKeyOnlyIfNeeded=YES;panel.hidesOnDeactivate=NO;panel.level=3;
  panel.collectionBehavior=1|16|64|256;panel.opaque=NO;panel.hasShadow=YES;panel.backgroundColor=[NSColor clearColor];[panel setReleasedWhenClosed:NO];
  rootView=[[Surface alloc]initWithFrame:RECT(0,0,W,H)];panel.contentView=rootView;tone(rootView,bg,12);rootView.layer.borderColor=C(@"50565D").CGColor;rootView.layer.borderWidth=1;
- NSTextField*handle=label(rootView,@"⠿",RECT(11,10,26,28),18,soft,.34);handle.toolTip=@"拖动这里调整工具栏位置";
- measureBtn=key(rootView,RECT(33,7,53,32),@"标尺",nil,self,@selector(metrics:),cell,white);
- radTab=key(rootView,RECT(90,7,46,32),@"R角",nil,self,@selector(radiusPage:),cell,white);
- diaTab=key(rootView,RECT(140,7,61,32),@"Φ直径",nil,self,@selector(diaPage:),cell,white);
- palTab=key(rootView,RECT(205,7,47,32),@"配色",nil,self,@selector(colors:),cell,white);
- pin=key(rootView,RECT(254,7,28,32),@"",@"pin.fill",self,@selector(pin:),bg,mint);pin.toolTip=@"切换悬浮置顶";[pin setAccessibilityLabel:pin.toolTip];
- NSButton*info=key(rootView,RECT(283,7,28,32),@"",@"questionmark.circle",self,@selector(help:),bg,soft);info.toolTip=@"帮助与权限";[info setAccessibilityLabel:info.toolTip];
- toggle=key(rootView,RECT(311,7,32,32),@"",@"chevron.down",self,@selector(toggle:),bg,white);[toggle setAccessibilityLabel:@"收起或展开"];
+ NSTextField*handle=label(rootView,@"⠿",RECT(6,10,19,28),18,soft,.34);handle.toolTip=@"拖动这里调整工具栏位置";
+ measureGroup=key(rootView,RECT(22,7,47,32),@"标注",nil,self,@selector(measureGroup:),cell,white);
+ colorGroup=key(rootView,RECT(73,7,76,32),@"统计配色",nil,self,@selector(colorGroup:),cell,white);
+ groundTab=key(rootView,RECT(199,7,61,32),@"画板底色",nil,self,@selector(ground:),cell,white);
+ eanTab=key(rootView,RECT(153,7,42,32),@"条码",nil,self,@selector(barcodes:),cell,white);
+ subMeasure=[[Surface alloc]initWithFrame:RECT(0,H,W,40)];[rootView addSubview:subMeasure];
+ subColor=[[Surface alloc]initWithFrame:RECT(0,H,W,40)];[rootView addSubview:subColor];
+ measureBtn=key(subMeasure,RECT(16,6,103,30),@"标尺",nil,self,@selector(metrics:),cell,white);
+ radTab=key(subMeasure,RECT(124,6,103,30),@"R角",nil,self,@selector(radiusPage:),cell,white);
+ diaTab=key(subMeasure,RECT(232,6,104,30),@"Φ直径",nil,self,@selector(diaPage:),cell,white);
+ auditTab=key(subColor,RECT(16,6,157,30),@"统计",nil,self,@selector(auditToggle:),cell,white);
+ palTab=key(subColor,RECT(179,6,157,30),@"配色",nil,self,@selector(colors:),cell,white);
+ pin=key(rootView,RECT(263,7,27,32),@"",@"pin.fill",self,@selector(pin:),bg,mint);pin.toolTip=@"切换悬浮置顶";[pin setAccessibilityLabel:pin.toolTip];
+ NSButton*info=key(rootView,RECT(291,7,27,32),@"",@"questionmark.circle",self,@selector(help:),bg,soft);info.toolTip=@"帮助与权限";[info setAccessibilityLabel:info.toolTip];
+ toggle=key(rootView,RECT(319,7,28,32),@"",@"chevron.down",self,@selector(toggle:),bg,white);[toggle setAccessibilityLabel:@"收起或展开"];
  stick=YES;rule(rootView,H);
- measureView=[[Surface alloc]initWithFrame:RECT(0,H,W,401)];[rootView addSubview:measureView];
- colorView=[[Surface alloc]initWithFrame:RECT(0,H,W,567)];[rootView addSubview:colorView];
+ measureView=[[Surface alloc]initWithFrame:RECT(0,H+40,W,401)];[rootView addSubview:measureView];
+ colorView=[[Surface alloc]initWithFrame:RECT(0,H+40,W,567)];[rootView addSubview:colorView];
+ barcodePage=[[Surface alloc]initWithFrame:RECT(0,H,W,645)];[rootView addSubview:barcodePage];
  helpView=[[Surface alloc]initWithFrame:RECT(0,H,W,456)];[rootView addSubview:helpView];
  seedPlate=storedPlate(@"seedCMYK",seed);measurePlate=storedPlate(@"measureCMYK",ink);
  // The installer commits its record before returning to the UI.
@@ -242,7 +282,7 @@ static void rule(NSView*v,CGFloat y){NSView*l=[[NSView alloc]initWithFrame:RECT(
    [PREF setObject:fields[4] forKey:@"shortcutSpec"];
    if(!same(choice(),@"手动"))[PREF setObject:keyName(fields[4]) forKey:@"trigger"];
  }
- [self buildColor];[self buildMeasure];[self buildHelp];
+ [self buildColor];[self buildMeasure];[self buildHelp];[self buildBarcode];[self buildAudit];[self buildMixer];
  status=label(rootView,@"",RECT(13,0,W-24,20),11,soft,.1);
  [self reset:nil];if([PREF objectForKey:@"barX"]){[self place:[PREF doubleForKey:@"barX"] top:[PREF doubleForKey:@"barTop"] height:H];}
  [self display:[[NSFileManager defaultManager]fileExistsAtPath:pathJS()]?0:3];[panel orderFrontRegardless];
@@ -264,13 +304,24 @@ static void rule(NSView*v,CGFloat y){NSView*l=[[NSView alloc]initWithFrame:RECT(
 - (void)applicationWillTerminate:(NSNotification*)n{[PREF setDouble:panel.frame.origin.x forKey:@"barX"];[PREF setDouble:panel.frame.origin.y+panel.frame.size.height forKey:@"barTop"];}
 - (void)display:(NSInteger)n{
  if(recording&&n!=3)[self cancelRecording];
- mode=n;measureView.hidden=n!=1&&n!=4&&n!=5;colorView.hidden=n!=2;helpView.hidden=n!=3;status.hidden=n==0;
- CGFloat height=(n==1||n==4||n==5)?472:n==2?630:n==3?519:H;
+ if(mode==6&&n!=6){[self hideFontList];pickTicket++;readingEAN=scanningEAN=NO;}
+ if(mode!=n&&(mode==7||mode>=8)){pickTicket++;mixPicking=NO;armed=NO;}
+ BOOL m=n==1||n==4||n==5,c=n==2||n==7||n==8;
+ subMeasure.hidden=!m;subColor.hidden=!c;mixer.hidden=n!=8&&n!=9;
+ if(n!=7)chooseDestination=NO;
+ paint(measureGroup,@"标注",m?mint:cell,m?@"102D25":white,13);
+ paint(colorGroup,@"统计配色",c?mint:cell,c?@"102D25":white,13);
+ paint(groundTab,@"画板底色",n==9?mint:cell,n==9?@"102D25":white,12);
+ if(n>=8)mixer.frame=RECT(0,n==8?H+40:H,W,436);
+ mode=n;auditPage.hidden=n!=7;barcodePage.hidden=n!=6;measureView.hidden=n!=1&&n!=4&&n!=5;colorView.hidden=n!=2;helpView.hidden=n!=3;status.hidden=n==0;
+ CGFloat height=m?512:n==2?670:n==7?674:n==8?546:n==9?506:n==6?714:n==3?519:H;
  toggle.image=[NSImage imageWithSystemSymbolName:n?@"chevron.up":@"chevron.down" accessibilityDescription:@"折叠"];
  paint(measureBtn,@"标尺",n==1?mint:cell,n==1?@"102D25":white,13);
  paint(radTab,@"R角",n==4?mint:cell,n==4?@"102D25":white,13);
  paint(diaTab,@"Φ直径",n==5?mint:cell,n==5?@"102D25":white,13);
  paint(palTab,@"配色",n==2?mint:cell,n==2?@"102D25":white,13);
+ paint(auditTab,@"统计",(n==7||n==8)?mint:cell,(n==7||n==8)?@"102D25":white,13);
+ paint(eanTab,@"条码",n==6?mint:cell,n==6?@"102D25":white,13);
  diagram.kind=n;diagram.needsDisplay=YES;
  kindTitle.stringValue=n==4?@"圆角与半径":n==5?@"正圆直径":@"标尺设置";
  scope.hidden=axis.hidden=axisTitle.hidden=n!=1;corner.hidden=n!=4;
@@ -282,13 +333,20 @@ static void rule(NSView*v,CGFloat y){NSView*l=[[NSView alloc]initWithFrame:RECT(
  [self refreshKey];
  NSRect f=panel.frame;[self place:f.origin.x top:f.origin.y+f.size.height height:height];
  status.frame=RECT(15,height-24,W-30,18);status.stringValue=n==2?@"CMYK 百分比 · 填充和插入色卡均使用四色":n==3?@"请在脚本检查器中选中「绘图工具箱」。":@"选中图形后点标注，颜色和字号在三个页面共用。";
+ if(n>=8)[self prepareMix];
+ if(n==7){[self renderAudit];[self message:@"统计使用次数 · RGB、专色显示 CMYK 换算值"]; }
+ if(n==6)[self refreshBarcode:nil];
 }
 - (void)message:(NSString*)s{if(!mode)[self display:1];status.stringValue=s;status.toolTip=s;}
 - (void)pin:(id)s{stick=!stick;panel.level=stick?3:0;pin.image=[NSImage imageWithSystemSymbolName:stick?@"pin.fill":@"pin" accessibilityDescription:@"置顶"];pin.contentTintColor=C(stick?mint:soft);}
 - (void)toggle:(id)s{[self display:mode?0:1];}
+- (void)measureGroup:(id)s{[self display:subMeasure.hidden?1:0];}
+- (void)colorGroup:(id)s{[self display:subColor.hidden?7:0];}
+- (void)ground:(id)s{[self display:mode==9?0:9];}
 - (void)metrics:(id)s{[self display:mode==1?0:1];}
 - (void)radiusPage:(id)s{[self display:mode==4?0:4];}
 - (void)diaPage:(id)s{[self display:mode==5?0:5];}
+- (void)barcodes:(id)s{[self display:mode==6?0:6];}
 - (void)colors:(id)s{[self display:mode==2?0:2];}
 - (void)help:(id)s{[self display:mode==3?0:3];}
 - (void)reveal:(id)s{[panel orderFrontRegardless];}
@@ -297,7 +355,7 @@ static void rule(NSView*v,CGFloat y){NSView*l=[[NSView alloc]initWithFrame:RECT(
 #import "Setup.inc"
 - (void)buildHelp{
  Surface*v=helpView;
- label(v,@"绘图工具箱",RECT(16,14,200,26),17,white,.4);label(v,@"3.0.3 / Mac",RECT(238,18,102,20),12,soft,.16);
+ label(v,@"绘图工具箱",RECT(16,14,200,26),17,white,.4);label(v,@"3.0.7 / Mac",RECT(238,18,102,20),12,soft,.16);
  access=label(v,@"",RECT(16,50,320,22),13,mint,.35);
  recordHint=label(v,@"",RECT(16,73,323,21),11,soft,.1);
  recordButton=key(v,RECT(16,98,224,34),@"",nil,self,@selector(beginRecording:),cell,white);
@@ -359,12 +417,17 @@ static void rule(NSView*v,CGFloat y){NSView*l=[[NSView alloc]initWithFrame:RECT(
 }
 
 
+#import "Mixer.inc"
+#import "Audit.inc"
+#import "Search.inc"
+#import "EANControls.inc"
+#import "Barcode.inc"
 #import "Measure.inc"
 #import "Colors.inc"
 - (void)execute:(NSString*)cmd{
  if(setupTask){[self message:@"正在核对配置，请稍候。"];return;}
  if(busy)return;
- pickTicket++;picking=same(cmd,@"CDRBOX1:pick");
+ pickTicket++;picking=same(cmd,@"CDRBOX1:pick");mixPicking=picking&&mode>=8;readingEAN=same(cmd,@"CDRBOX1:eanread")||[cmd hasPrefix:@"CDRBOX1:eanphoto:"];if(same(cmd,@"CDRBOX1:eanread"))photoW=photoH=0;scanningEAN=same(cmd,@"CDRBOX1:eanscan");
  NSArray*apps=[NSRunningApplication runningApplicationsWithBundleIdentifier:cdrID];
  if(!apps.count){[self message:@"请先启动 CorelDRAW 2025 并选中图形。"];return;}
 

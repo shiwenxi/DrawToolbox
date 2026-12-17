@@ -177,7 +177,8 @@ __attribute__((objc_root_class))
 - (instancetype)initWithFrame:(NSRect)f;
 @property NSRect frame;
 @property(readonly) NSRect bounds;
-@property BOOL wantsLayer,hidden,needsDisplay;
+@property BOOL wantsLayer,needsDisplay;
+@property(getter=isHidden) BOOL hidden;
 @property(copy) NSString *toolTip;
 @property(readonly) CALayer *layer;
 @property(readonly) NSWindow *window;
@@ -221,12 +222,13 @@ __attribute__((objc_root_class))
 @property(strong) NSFont *font;
 @property(weak) id target;
 @property SEL action;
-@property BOOL enabled;
+@property(getter=isEnabled) BOOL enabled;
 @end
 @interface NSTextField:NSControl
 + (instancetype)labelWithString:(NSString*)s;
 @property(strong) NSColor *textColor,*backgroundColor;
-@property BOOL bezeled,editable,drawsBackground,selectable,bordered;
+@property BOOL bezeled,drawsBackground,selectable,bordered;
+@property(getter=isEditable) BOOL editable;
 @property(copy) NSString *placeholderString;
 @end
 @interface NSButton:NSControl
@@ -368,3 +370,71 @@ enum {NSDragOperationCopy=1,NSDragOperationLink=2,NSDragOperationGeneric=4};
 @interface NSWindow(Recorder)
 - (BOOL)isKeyWindow;
 @end
+@interface NSFontManager:NSObject
++ (instancetype)sharedFontManager;
+- (NSArray*)availableFontFamilies;
+@end
+@interface NSFont(Barcode)
++ (instancetype)fontWithName:(NSString*)name size:(CGFloat)size;
+@end
+@interface NSTextField(Barcode)
+- (void)textDidChange:(NSNotification*)note;
+- (BOOL)sendAction:(SEL)action to:(id)target;
+@end
+@interface NSPopUpButton(Barcode)
+- (void)selectItemWithTitle:(NSString*)title;
+- (NSString*)titleOfSelectedItem;
+@end
+@interface NSString(Barcode)
++ (instancetype)stringWithCharacters:(const unichar*)chars length:(NSUInteger)len;
+@end
+@interface NSOperationQueue:NSObject
++ (instancetype)mainQueue;
+- (void)addOperationWithBlock:(void(^)(void))block;
+@end
+@interface NSPasteboard(Artwork)
+- (NSData*)dataForType:(NSString*)type;
+@end
+@interface NSImage(Artwork)
+- (instancetype)initWithData:(NSData*)d;
+- (instancetype)initWithSize:(NSSize)s;
+- (NSSize)size;
+- (void)lockFocus;
+- (void)unlockFocus;
+- (NSData*)TIFFRepresentation;
+@end
+@interface VNDetectBarcodesRequest:NSObject
+- (NSArray*)results;
+- (void)setUsesCPUOnly:(BOOL)b;
+@end
+@interface VNRecognizeTextRequest:NSObject
+- (NSArray*)results;
+- (void)setUsesCPUOnly:(BOOL)b;
+- (void)setRecognitionLevel:(NSInteger)level;
+- (void)setUsesLanguageCorrection:(BOOL)b;
+- (void)setRecognitionLanguages:(NSArray*)a;
+@end
+@interface VNImageRequestHandler:NSObject
+- (instancetype)initWithData:(NSData*)d options:(NSDictionary*)opts;
+- (BOOL)performRequests:(NSArray*)a error:(NSError**)err;
+@end
+@interface VNBarcodeObservation:NSObject
+- (NSString*)payloadStringValue;
+@end
+@interface VNRecognizedTextObservation:NSObject
+- (NSArray*)topCandidates:(NSUInteger)n;
+- (NSRect)boundingBox;
+@end
+@interface VNRecognizedText:NSObject
+- (NSString*)string;
+@end
+
+typedef void *CGContextRef;
+@interface NSGraphicsContext:NSObject
++ (instancetype)currentContext;
+- (CGContextRef)CGContext;
+@end
+extern void CGContextSaveGState(CGContextRef);
+extern void CGContextRestoreGState(CGContextRef);
+extern void CGContextScaleCTM(CGContextRef,double,double);
+extern void CGContextTranslateCTM(CGContextRef,double,double);

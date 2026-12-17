@@ -1,4 +1,4 @@
-// DRAWBAR 2.11 · macOS
+// DRAWBAR 2.15 · macOS · Tracking
 // CorelDRAW 2025 / macOS · 工具箱脚本运行时
 (function () {
   var doc, layer, range, shapes = [], started = false, temp = null, oldUnit;
@@ -25,7 +25,352 @@
   }
   function cleanup() { if(temp) {temp.Delete();temp=null;} }
   function makeTemp(str) {begin();temp=layer.CreateArtisticText(0,0,str);return temp.Text.Story;}
-  tool('pick',function (args) {
+  // Scope 0 = selection, 1 = current page, 2 = all pages.
+// Return only plain numeric records, never evaluate clipboard data.
+tool('audit',function(a){
+  var scope=+a[0],op=a[1],token=a[2],active=doc.ActivePage;
+  if(!/^[012]$/.test(a[0])||!/^Q[0-9]+$/.test(token))fail('统计指令无效。');
+  function send(data){
+    try{makeTemp('DBS'+token+';'+data).Copy();}finally{cleanup();}
+  }
+  if(op==="ground"){var size=pageGround(active,a[3]);send("ground;"+size.join(";"));return;}
+  if(op==='cards'){
+    var inks=a.slice(3).map(processInk);
+    if(!inks.length||inks.length>6)fail('请选择有颜色的列表页。');
+    var x=active.CenterX-inks.length*13,y=active.CenterY+10;
+    begin();
+    inks.forEach(function(ink,i){
+      var left=x+i*26,box=layer.CreateRectangle(left,y,left+24,y-14);
+      box.Fill.ApplyUniformFill(ink.color);box.Outline.SetNoOutline();
+      var v=ink.values,label=layer.CreateArtisticText(left,y-18,'C'+v[0]+' M'+v[1]+'\rY'+v[2]+' K'+v[3],undefined,undefined,undefined,8);
+      label.Fill.ApplyUniformFill(host.CreateCMYKColor(0,0,0,100));
+    });
+    send('cards;'+inks.length);return;
+  }
+  if(!scope&&!shapes.length){send('empty');return;}
+  var byKey={},rows=[],hits=[],roots=[],total=0,ignored=0,locked=0,visited=0,signature=[],hash=5381;
+  function mix(s){for(var i=0;i<s.length;i++)hash=(hash*33^s.charCodeAt(i))>>>0;}
+  mix(doc.Name+'|'+scope+'|'+active.Index);
+  function record(s,root,onPage,editable,outline){
+    var c=outline?s.Outline.Color:s.Fill.UniformColor;
+    var kind=Number(c.Type),key,model='C',copy=c;
+    if(c.IsSpot){
+      model='S';key='S'+c.PaletteID+'.'+c.SpotColorID+'.'+c.Tint;
+    }else if(kind===5){
+      model='R';key='R'+c.RGBRed+'.'+c.RGBGreen+'.'+c.RGBBlue;
+    }else if(kind!==2){ignored++;return;}
+    if(model!=='C'){copy=c.GetCopy();copy.ConvertToCMYK();}
+    var v=[copy.CMYKCyan,copy.CMYKMagenta,copy.CMYKYellow,copy.CMYKBlack];
+    if(v.some(function(n){return typeof n!=='number'||!(n>=0&&n<=100);})){ignored++;return;}
+    key=key||'C'+v.join('.');
+    if(!/^[CRS][0-9.]+$/.test(key)){ignored++;return;}
+    signature.push(s.StaticID+'|'+outline+'|'+key+'|'+editable);
+    var item=byKey[key];
+    if(!item){
+      item=byKey[key]={key:key,v:v.map(Math.round).join('/'),counts:[0,0]};
+      rows.push(item);
+    }
+    item.counts[outline]++;
+    if(!editable)locked++;
+    if(key===a[4]&&editable&&(a[5]==='0'||+a[5]===outline+1)){
+      hits.push({s:s,o:outline});
+      if(onPage&&roots[roots.length-1]!==root)roots.push(root);
+    }
+  }
+  function walk(s,root,onPage,allowed){
+    if(++visited>10000)fail('对象超过一万，请缩小统计范围。');
+    var editable=false;
+    try{editable=allowed&&!s.Locked&&s.Layer.Editable;}catch(e){}
+    if(s.Type===7){list(s.Shapes,root,onPage,editable);return;}
+    total++;
+    if(s.Type===5){ignored++;return;}
+    try{if(s.Fill.Type===1)record(s,root,onPage,editable,0);else if(s.Fill.Type!==0)ignored++;}catch(e){ignored++;}
+    try{if(s.Outline.Type!==0)record(s,root,onPage,editable,1);}catch(e){ignored++;}
+  }
+  function list(collection,root,onPage,editable){
+    var n=collection.Count;
+    for(var i=1;i<=n;i++){
+      var s=collection.Item(i);walk(s,root||s,onPage,editable);
+    }
+  }
+  if(scope===0)shapes.forEach(function(s){walk(s,s,true,true);});
+  else if(scope===1)list(active.Shapes,null,true,true);
+  else for(var p=1;p<=doc.Pages.Count;p++){
+    mix('page'+p);list(doc.Pages.Item(p).Shapes,null,p===active.Index,true);
+  }
+  signature.sort().forEach(mix);
+  if(op==="scan"){
+    if(rows.length>1000)fail('超过 1000 种颜色，请缩小统计范围。');
+    rows.sort(function(u,v){return v.counts[0]+v.counts[1]-u.counts[0]-u.counts[1];});
+    send(['scan',hash,total,ignored,locked,rows.length].concat(rows.map(function(r){
+      return [r.key,r.v,r.counts[0],r.counts[1]].join(',');
+    })).join(';'));return;
+  }
+  if(String(hash)!==a[3]){send('stale');return;}
+  if(op==='select'){
+    if(!roots.length){send('none');return;}
+    send('select;'+roots.length);shapes=roots;return;
+  }
+  if(op!=='replace'||!/^([CR])/.test(a[4])||!/^([012])$/.test(a[5]))fail('只支持替换纯色 CMYK 或 RGB。');
+  if(!hits.length){send('none');return;}
+  var target=processInk(a[6]).color,ok=0;
+  begin();
+  hits.forEach(function(h){
+    try{
+      if(h.o)h.s.Outline.Color.CopyAssign(target);
+      else h.s.Fill.ApplyUniformFill(target);
+      ok++;
+    }catch(e){}
+  });
+  send('replace;'+ok+';'+(hits.length-ok));
+});
+
+// Only own a single, explicitly named rectangle on a dedicated page layer.
+function pageGround(page,code){
+  var ink=processInk(code).color,w=page.SizeWidth,h=page.SizeHeight,x=page.CenterX,y=page.CenterY;
+  if(!(w>0&&h>0&&isFinite(x)&&isFinite(y)))fail('无法读取画板尺寸。');
+  var name='DrawBar_BG',layers=page.Layers,b=null,bottom=null,r=null,fresh=false;
+  for(var i=1;i<=layers.Count;i++){
+    var l=layers.Item(i);
+    if(l.Name===name){if(b)fail('存在重名底色图层。');b=l;}
+    else if(!l.Master&&!l.IsGuidesLayer&&l.Printable)bottom=l;
+  }
+  if(b&&(b.Master||!b.Printable||!b.Editable||!b.Visible||b.Shapes.Count>1))fail('底色图层已隐藏、锁定或有其他对象。');
+  if(b&&b.Shapes.Count){
+    r=b.Shapes.Item(1);
+    if(r.Name!==name||r.Type!==1)fail('底色图层有其他对象，未修改。');
+  }
+  var old=r,created=false;
+  begin();
+  try{
+    if(!b){b=page.CreateLayer(name);created=true;}
+    if(bottom)b.MoveBelow(bottom);
+    r=b.CreateRectangle(x-w/2,y+h/2,x+w/2,y-h/2);fresh=true;
+    r.Name=name;r.Outline.SetNoOutline();r.Fill.ApplyUniformFill(ink);
+    r.Locked=true;
+    if(!r.Locked)fail('无法锁定底色。');
+    if(old){old.Locked=false;old.Delete();}
+  }catch(e){
+    try{if(old)old.Locked=true;}catch(ignore){}
+    try{if(fresh){r.Locked=false;r.Delete();}if(created)b.Delete();}catch(ignore){}
+    throw e;
+  }finally{try{layer.Activate();}catch(ignore){}}
+  return [Math.round(w*100)/100,Math.round(h*100)/100];
+}
+
+var eanLeft=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'],eanParity=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+// EAN-13. Units are millimetres; the two heights are measured from the same top edge.
+function eanBits(digits){
+  if(!/^\d{13}$/.test(digits))fail('请输入 13 位 EAN-13。');
+  var sum=0,i;
+  for(i=0;i<13;i++)sum+=Number(digits[i])*(i%2?3:1);
+  if(sum%10)fail('EAN-13 校验位有误。');
+  var l=eanLeft;
+  var p=eanParity[+digits[0]];
+  var bits='101';
+  for(i=1;i<=12;i++){
+    if(i===7)bits+='01010';
+    var v=l[+digits[i]];
+    if(i>6||p[i-1]==='G')v=v.replace(/[01]/g,function(c){return c==='1'?'0':'1';});
+    if(i<=6&&p[i-1]==='G')v=v.split('').reverse().join('');
+    bits+=v;
+  }
+  return bits+'101';
+}
+function eanSettings(args){
+  var centered=args[args.length-1]==='C',tracking=centered||args[args.length-1]==='A';
+  if(tracking)args=args.slice(0,-1);
+  var unit=args.length>=9?Number(args[8]):.33;
+  if(!(unit>=.08&&unit<=3)||args.length<8||(args.length>9&&args.length!==13&&args.length!==14)||!/^([A-F0-9]{4}){1,128}$/.test(args[7]))fail('条码参数错误。');
+  var bits=eanBits(args[0]),v=[],font='';
+  for(var j=1;j<=6;j++){
+    if(!/^\d{1,3}(\.\d{1,3})?$/.test(args[j])||+args[j]>200)fail('尺寸超出范围。');
+    v.push(+args[j]);
+  }
+  for(var k=0;k<args[7].length;k+=4)font+=String.fromCharCode(parseInt(args[7].substr(k,4),16));
+  if(/[\x00-\x1f]/.test(font))fail('字体名称无效。');
+  var d=args.length>=13?args.slice(9,13).map(Number):[2.75,0,.33,0];
+  if(d.some(function(v){return !isFinite(v)||v<0||v>200;})||d[0]<.1||d[1]>(tracking?8:7)*unit+.00001)fail('请检查数字尺寸。');
+  var runs=args.length===14?unpackText(args[13]):null;
+  var lead=d[3]||Math.min(2.25,v[2]/2);
+  if(v[1]<1||v[0]<v[1]||v[2]<Math.min(2,unit*6)-.001||v[0]+v[5]+(centered?v[4]:0)+0.00001<v[1]+d[0]+d[2])fail('请检查条高和数字所需空间。');
+  return {centered:centered,tracking:tracking,runs:runs,digit:d,lead:lead,unit:unit,bits:bits,h:v[0],s:v[1],left:v[2],right:v[3],top:v[4],bottom:v[5],font:font};
+}
+// CDR for Mac can silently discard long group names. Store short, numbered
+// fragments on the members before grouping. Never require metadata to draw.
+function eanSave(items,args){
+  var s=args.slice(0,13).concat(['A','C'].indexOf(args[args.length-1])>=0?args.slice(-1):[]).join(':'),chunk=Math.max(16,Math.ceil(s.length/items.length)),count=Math.ceil(s.length/chunk);
+  for(var i=0;i<count;i++){
+    try{items[i].Name='DBE'+('0'+i).slice(-2)+('0'+count).slice(-2)+'_'+s.slice(i*chunk,(i+1)*chunk);}catch(ignore){}
+  }
+}
+function eanSelected(){
+  var g=shapes[0],data=null,reason='请只选一个工具箱生成的完整条码组。';
+  if(shapes.length!==1||!g.Shapes)fail(reason);
+  var n=Number(g.Shapes.Count);if(n!==34&&n!==44)fail(reason);
+  var name=String(g.Name);
+  if(/^EAN13:\d{13}:/.test(name))data=name.split(':').slice(1);
+  else{
+    var chunks=[],count=0;
+    for(var i=1;i<=n;i++){
+      var m=/^DBE(\d\d)(\d\d)_([A-F0-9:.]{1,21})$/.exec(String(g.Shapes.Item(i).Name));
+      if(!m)continue;
+      if((count&&count!==+m[2])||+m[1]>=+m[2]||+m[2]>n||chunks[+m[1]])fail(reason);
+      count=+m[2];chunks[+m[1]]=m[3];
+    }
+    if(!count)fail(reason);
+    for(i=0;i<count;i++)if(!chunks[i])fail(reason);
+    data=chunks.join('').split(':');
+    if(name!=='EAN13_'+data[0]&&name!=='')fail(reason);
+  }
+  eanSettings(data);return data;
+}
+function eanReply(s){
+  try{makeTemp(s).Copy();}finally{cleanup();}
+}
+tool('eanread',function(){
+  var saved;
+  try{saved=eanSelected();}catch(ignore){}
+  try{readExternal(saved);}catch(e){
+    if(saved)eanReply('EAN13:'+saved.join(':'));else eanReply('DBSCAN:EMPTY');
+  }
+});
+tool('eanscan',function(){
+  // Do not trust old group names. Read visible digit objects in spatial order.
+  var pieces=[],found=[],visited=0;
+  function normalize(s){
+    return s.replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248);});
+  }
+  function accept(s){
+    if(!/^\d{13}$/.test(s))return;
+    try{eanBits(s);if(found.indexOf(s)<0)found.push(s);}catch(ignore){}
+  }
+  function inspectShape(it,depth){
+    if(++visited>800||depth>12)return;
+    var story='';
+    try{if(it.Type==6||it.Type===undefined)story=normalize(String(it.Text.Story.Text));}catch(ignore){}
+    if(story){
+      var digits=story.replace(/[\s\-\u0000]/g,'');
+      if(/^\d{1,13}$/.test(digits))pieces.push({x:Number(it.LeftX),digits:digits});
+      var numbers=digits.match(/\d+/g)||[];
+      for(var j=0;j<numbers.length;j++)accept(numbers[j]);
+      return;
+    }
+    try{if(it.Type==7||it.Type===undefined){
+      var children=it.Shapes;
+      for(var k=1;k<=children.Count&&visited<800;k++)inspectShape(children.Item(k),depth+1);
+    }}catch(ignore){}
+  }
+  for(var i=0;i<shapes.length;i++)inspectShape(shapes[i],0);
+  pieces.sort(function(a,b){return a.x-b.x;});
+  accept(pieces.map(function(p){return p.digits;}).join(''));
+  if(found.length===1){eanReply('DBSCAN:'+found[0]);return;}
+  if(found.length>1){eanReply('DBSCAN:MULTI');return;}
+  // Mac CorelDRAW places a PNG/TIFF rendering of the selected artwork on the pasteboard.
+  try{if(shapes.length===1)shapes[0].Copy();else range.Copy();}
+  catch(e){eanReply('DBSCAN:EMPTY');}
+});
+// Keep the original font outlines. Only point size controls glyph height,
+// and Corel's own tracking controls the width of each six-digit string.
+function fitNumbers(t,th,target){
+  var story=t.Text.Story;
+  for(var j=0;j<3;j++){
+    var h=Number(t.SizeHeight),pt=Number(story.Size);
+    if(!(h>0&&pt>0))fail('无法读取字体高度，请检查数字字体。');
+    if(Math.abs(h-th)<.0005)break;
+    story.Size=pt*th/h;
+  }
+  if(Math.abs(t.SizeHeight-th)>.005)fail('无法按字号设置数字高度。');
+  if(!target)return;
+  var initial=Number(story.CharSpacing),w=Number(t.SizeWidth);
+  if(!isFinite(initial)||!(w>0))fail('无法读取字间距。');
+  story.CharSpacing=initial+50;
+  var slope=(Number(t.SizeWidth)-w)/50;
+  if(!(slope>0))fail('当前字体无法调整字间距。');
+  var estimate=initial+(target-w)/slope;
+  if(estimate < -100||estimate>1000)fail('字距超出排版范围，请调整字高或字距。');
+  var best=Math.round(estimate),error=Infinity;
+  for(j=Math.floor(estimate);j<=Math.ceil(estimate);j++){
+    story.CharSpacing=j;
+    var diff=Math.abs(Number(t.SizeWidth)-target);
+    if(diff<error){error=diff;best=j;}
+  }
+  story.CharSpacing=best;
+  if(error>Math.max(.01,slope*.55))fail('字距无法匹配，请调整字高或字距。');
+}
+tool('ean',function(args){
+  var mode=args.shift();
+  if(mode!=='new'&&mode!=='edit')fail('条码操作无效。');
+  var cfg=eanSettings(args),old=null,items=[],group=null;
+  var width=95*cfg.unit+cfg.left+cfg.right,height=cfg.top+cfg.h+cfg.bottom,x,y;
+  if(mode==='edit'){
+    eanSelected();old=shapes[0];
+    if(Math.abs(Number(old.RotationAngle)||0)>0.001)fail('请先将条码旋转角度还原为 0°。');
+    var box=bounds(old);x=(box.l+box.r-width)/2;y=(box.t+box.b+height)/2;
+    if(old.Layer)layer=old.Layer;
+  }else if(shapes.length){
+    var ref=allBounds(shapes);x=ref.l;y=ref.b-5;
+  }else{
+    var page=doc.ActivePage,cx=Number(page.CenterX),cy=Number(page.CenterY);
+    if(!isFinite(cx))cx=Number(page.SizeWidth)/2;
+    if(!isFinite(cy))cy=Number(page.SizeHeight)/2;
+    if(!isFinite(cx)||!isFinite(cy))fail('无法定位页面，请选中参考对象后插入。');
+    x=cx-width/2;y=cy+height/2;
+  }
+  var black=host.CreateCMYKColor(0,0,0,100),paper=host.CreateCMYKColor(0,0,0,0);
+  function plain(shape,ink){
+    if(!shape)fail('无法建立条码对象。');
+    items.push(shape);shape.Outline.SetNoOutline();shape.Fill.ApplyUniformFill(ink);return shape;
+  }
+  begin();
+  try{
+    plain(layer.CreateRectangle(x,y,x+width,y-height),paper);
+    var a=x+cfg.left,b=y-cfg.top,i=0;
+    while(i<95){
+      if(cfg.bits[i]==='0'){i++;continue;}
+      var start=i;while(cfg.bits[i]==='1')i++;
+      var guard=start<3||(start>=45&&start<50)||start>=92;
+      plain(layer.CreateRectangle(a+start*cfg.unit,b,a+i*cfg.unit,b-(guard?cfg.h:cfg.s)),black);
+    }
+    var texts=[args[0].slice(0,1),args[0].slice(1,7),args[0].slice(7)];
+    for(i=0;i<3;i++){
+      var run=cfg.runs&&cfg.runs[i],offset=i===0?-cfg.lead:cfg.unit*(i===1?24:71);
+      var t=plain(layer.CreateArtisticText(a,b,texts[i],undefined,undefined,cfg.font,11),black);
+      var th=run?run[2]:cfg.digit[0];
+      var pitch=cfg.tracking&&cfg.digit[1]?cfg.digit[1]:7*cfg.unit;
+      var allowance=!cfg.tracking&&cfg.digit[1]?cfg.digit[1]:Math.min(5.75*cfg.unit,th*.66);
+      fitNumbers(t,th,i?(run?run[1]:5*pitch+allowance):0);
+      var center=run?run[0]:offset;
+      if(i===0&&cfg.tracking&&!run&&!cfg.digit[3])center=cfg.centered?-5.5*cfg.unit:-cfg.left/2;
+      if(i===0&&((!cfg.centered&&center-t.SizeWidth/2 < -cfg.left-.001)||center+t.SizeWidth/2>.001))fail('首位数字放不下，请调整首位偏移、左边距或字高。');
+      if(i&&t.SizeWidth>42*cfg.unit+.002)fail('六位数字超出黑条区域，请减小字距或字高。');
+      t.CenterX=a+center;t.CenterY=b-cfg.s-(run?run[3]:cfg.digit[2])-th/2;
+    }
+    if(cfg.centered){
+      var content=allBounds(items.slice(1));
+      if(content.r-content.l>width+.001||content.t-content.b>height+.001)fail('数字与黑条超出白框，请扩大白框。');
+      var dx=x+width/2-(content.l+content.r)/2,dy=y-height/2-(content.t+content.b)/2;
+      for(i=1;i<items.length;i++)items[i].Move(dx,dy);
+    }
+    eanSave(items,args);
+    items[0].CreateSelection();
+    for(i=1;i<items.length;i++)items[i].AddToSelection();
+    var sel=host.ActiveSelectionRange;
+    if(sel.Count!==34)fail('条码未完整选中。');
+    group=sel.Group();
+    if(!group)fail('条码组合失败。');
+    try{group.Name='EAN13_'+args[0];}catch(ignore){}
+    group.CreateSelection();
+    if(old)old.Delete();
+    shapes=[group];
+  }catch(e){
+    if(group){try{group.Delete();}catch(ignore){}}
+    else for(var n=items.length-1;n>=0;n--){try{items[n].Delete();}catch(ignore){}}
+    throw e;
+  }
+});
+
+tool('pick',function (args) {
   if(shapes.length!==1)fail('取色时请只选一个纯色填充的对象。');
   var shape=shapes[0],c;
   if(shape.Fill.Type===1)c=shape.Fill.UniformColor.GetCopy();
@@ -76,8 +421,24 @@ tool('swatches',function(args){
 // exact arcs. CDR 2025 uses a different cubic for rectangle corners.
 function curveDimensions(shape,box,diameter,corner,emit){
   var paths=shape.Curve&&shape.Curve.SubPaths;
-  if(!paths||Number(paths.Count)!==1)fail('请单独选择一条闭合轮廓，组合路径请先拆分。');
-  var path=paths.Item(1),segments=path.Segments,n=Number(segments.Count);
+  var path=null,count=paths?Number(paths.Count):0;
+  if(count===1)path=paths.Item(1);
+  else{
+    // Corel returns area in document units squared. Holes may have reversed winding.
+    var largest=0;
+    for(var pi=1;pi<=count;pi++){
+      var candidate=paths.Item(pi);
+      if(!candidate.Closed)continue;
+      var size=Math.abs(Number(candidate.Area));
+      if(isFinite(size)&&size>largest){largest=size;path=candidate;}
+    }
+    if(!path)fail('没有可标注的闭合外轮廓。');
+    var rect=path.BoundingBox;
+    box.l=Number(rect.x);box.b=Number(rect.y);
+    box.r=box.l+Number(rect.Width);box.t=box.b+Number(rect.Height);
+    if(!(box.r>box.l&&box.t>box.b))fail('无法读取外轮廓尺寸。');
+  }
+  var segments=path.Segments,n=Number(segments.Count);
   if(!path.Closed||!(n>=2&&n<=512))fail('请选择闭合的转曲正圆或带圆角的轮廓（最多 512 段）。');
   var w=box.r-box.l,h=box.t-box.b,cx=box.l+w/2,cy=box.b+h/2;
   var parts=[],points=[],straight=false,area=0,tau=2*Math.PI;
@@ -166,6 +527,143 @@ function curveDimensions(shape,box,diameter,corner,emit){
     }
   }
   if(!found)fail('没有识别到该位置的 90° 圆角或正圆，可选择「全部圆角」重试。');
+}
+
+// Decode the 30 individual black runs. Never use object names as evidence.
+function externalDigits(bars,unit){
+  var bits='',left=bars[0].l;
+  bars.forEach(function(r){
+    var a=(r.l-left)/unit,b=(r.r-left)/unit;
+    if(Math.abs(a-Math.round(a))>.39||Math.abs(b-Math.round(b))>.39||Math.round(a)<bits.length||Math.round(b)<=Math.round(a))fail('黑条间距不符合 EAN-13。');
+    while(bits.length<Math.round(a))bits+='0';
+    while(bits.length<Math.round(b))bits+='1';
+  });
+  var parity='',digits='';
+  for(var i=0;i<12;i++){
+    var at=i<6?3+7*i:50+7*(i-6),word=bits.substr(at,7),found=false;
+    for(var j=0;j<10;j++){
+      var l=eanLeft[j],right=l.replace(/[01]/g,function(c){return c==='1'?'0':'1';});
+      if(i<6?(word===l||word===right.split('').reverse().join('')):word===right){
+        if(i<6)parity+=word===l?'L':'G';
+        digits+=j;found=true;break;
+      }
+    }
+    if(!found)fail('条码图案无效。');
+  }
+  digits=eanParity.indexOf(parity)+digits;
+  if(eanBits(digits)!==bits)fail('条码校验失败。');
+  return digits;
+}
+function externalID(){
+  var hash=7;
+  shapes.map(function(s){return String(s.StaticID);}).sort().forEach(function(id){
+    for(var i=0;i<id.length;i++)hash=(hash*31+id.charCodeAt(i))>>>0;
+  });
+  return String(hash);
+}
+tool('eanphoto',function(a){
+  if(a[0]!==externalID()){eanReply('DBSCAN:EMPTY');return;}
+  if(shapes.length===1)shapes[0].Copy();else range.Copy();
+});
+function readExternal(saved){
+  var whole=allBounds(shapes),width=whole.r-whole.l,height=whole.t-whole.b;
+  var bars=[],fonts=[],letters=[],visited=0,frames=[],bitmap=false;
+  function inspect(s,depth){
+    if(++visited>1500||depth>15)fail('请只选一个完整条码。');
+    var type=Number(s.Type);
+    if(type===7){var parts=s.Shapes;for(var i=1;i<=parts.Count;i++)inspect(parts.Item(i),depth+1);return;}
+    if(type===5){bitmap=true;return;}
+    if(type===6){
+      try{var story=s.Text.Story,f=String(story.Font);var txt=String(story.Text).replace(/\s/g,'');
+        if(/^[0-9]{1,6}$/.test(txt)){
+          var letter=bounds(s);letter.text=txt;letter.track=Number(story.CharSpacing)||0;
+          letters.push(letter);
+        }if(/[0-9]/.test(story.Text)&&f&&fonts.indexOf(f)<0)fonts.push(f);}catch(ignore){}
+      return;
+    }
+    function add(b){
+      var w=b.r-b.l,h=b.t-b.b;
+      if(w>0&&(saved?(w<width*.4):(h>=height*.30&&h>w*2&&w<width*.06)))bars.push(b);
+      if(w>=width*.8&&h>=height*.8)frames.push(b);
+    }
+    if(type===3){
+      var paths=s.Curve.SubPaths;
+      if(paths.Count>1500)fail('曲线过多，请单选条码。');
+      for(var k=1;k<=paths.Count;k++){
+        var p=paths.Item(k),b=p.BoundingBox;
+        if(p.Closed)add({l:b.x,r:b.x+b.Width,b:b.y,t:b.y+b.Height});
+      }
+    }else if(type===1)add(bounds(s));
+  }
+  shapes.forEach(function(s){inspect(s,0);});
+  if(bars.length>=60){eanReply('DBSCAN:MULTI');return;}
+  if(bars.length!==30||bitmap){
+    if(saved)throw Error("无法测量原组");
+    eanReply(['DBIMG',externalID(),width.toFixed(5),height.toFixed(5)].join(':'));return;
+  }
+  bars.sort(function(a,b){return a.l-b.l;});
+  var first=bars[0],last=bars[29],unit=(last.r-first.l)/95,code=externalDigits(bars,unit);
+  var guards=[],normal=[],tops=[];
+  bars.forEach(function(b,i){
+    (i<2||i===14||i===15||i>=28?guards:normal).push(b.t-b.b);tops.push(b.t);
+  });
+  function median(a){
+    a.sort(function(x,y){return x-y;});
+    if(a[a.length-1]-a[0]>Math.max(.15,unit*.6))fail('条码高度不一致，请检查旋转和所选对象。');
+    return a[a.length>>1];
+  }
+  var h=median(guards),s=median(normal),top=median(tops),font='';
+  if(fonts.length===1&&fonts[0].length<=128)for(var i=0;i<fonts[0].length;i++)font+=('000'+fonts[0].charCodeAt(i).toString(16).toUpperCase()).slice(-4);
+  var frame=frames.length===1?frames[0]:whole;
+  var sizes=[h,s,first.l-frame.l,frame.r-last.r,frame.t-top,top-h-frame.b];
+  var dims=[],runs=[],token='';
+  letters.sort(function(a,b){return a.l-b.l;});
+  if(letters.length===3&&letters[0].text.length===1&&letters[1].text.length===6&&letters[2].text.length===6){
+    runs=letters.map(function(r){return [(r.l+r.r)/2-first.l,r.r-r.l,r.t-r.b,top-s-r.t,r.track];});
+  }
+  if(letters.length===13&&letters.every(function(r){return r.text.length===1;})){
+    letters.sort(function(a,b){return a.l-b.l;});
+    var heights=[],widths=[],gaps=[];
+    letters.forEach(function(r){heights.push(r.t-r.b);widths.push(r.r-r.l);gaps.push(top-s-r.t);});
+    function mid(a){return a.sort(function(x,y){return x-y;})[6];}
+    var lead=first.l-(letters[0].l+letters[0].r)/2;
+    if(lead>0&&mid(gaps)>=-.001){
+      var letterWidth=mid(widths);
+      dims=[mid(heights),letterWidth,Math.max(0,mid(gaps)),lead].map(function(v){return v.toFixed(3);});
+    }
+  }
+  if(runs.length){
+    var firstRun=runs[0],main=runs[1];
+    dims=[main[2],Math.min(firstRun[1],7*unit),Math.max(0,main[3]),Math.max(0,-firstRun[0])].map(function(v){return v.toFixed(3);});
+    token=packText(runs);
+  }
+  var data=[saved?'EAN13':'DBEXT',code].concat(sizes.map(function(n){return Math.max(0,n).toFixed(3);}),[font||(saved?saved[7]:'NONE'),unit.toFixed(6)]);
+  if(!saved)data.push(frames.length===1?'BOX':'BOUNDS');
+  if(saved&&!dims.length)throw Error('无文字轮廓');
+  eanReply(data.concat(dims,token?[token]:[],saved&&saved[saved.length-1]==='C'?['C']:[]).join(':'));
+}
+
+// Per text run: centre relative to the first bar, width, height, gap, tracking.
+// Signed thousandths in fixed-size hex keep the command clipboard-safe.
+function packText(runs){
+  var token='B';
+  runs.forEach(function(run){run.forEach(function(v){
+    var n=Math.round(v*1000)+8388608;
+    if(!isFinite(n)||n<0||n>16777215)fail('文字尺寸无效。');
+    token+=('00000'+n.toString(16).toUpperCase()).slice(-6);
+  });});
+  return token;
+}
+function unpackText(token){
+  if(!/^B[0-9A-F]{90}$/.test(token))fail('文字排版参数错误。');
+  var runs=[];
+  for(var i=0;i<3;i++){
+    var run=[];
+    for(var j=0;j<5;j++)run.push((parseInt(token.substr(1+30*i+6*j,6),16)-8388608)/1000);
+    if(!(run[1]>0&&run[2]>0&&run[1]<700&&run[2]<=200&&Math.abs(run[4])<=2000))fail('文字尺寸超出范围。');
+    runs.push(run);
+  }
+  return runs;
 }
 
 // All geometry is in millimetres. Each measured box gets its own editable group.
@@ -288,14 +786,15 @@ tool('radial',function(a){
   try {
     if (!host.Documents.Count) fail('先打开一个 CorelDRAW 文档。');
     doc=host.ActiveDocument; range=host.ActiveSelectionRange;layer=host.ActiveLayer;
-    if(!range.Count) fail('请用选择工具选中图形，再运行工具箱。');
-    if(range.Count>300)fail('一次最多处理 300 个对象，请分批选择。');
+    var action='__TOOL_REQUEST__';
+    var auditing=action.indexOf("CDRBOX1:audit:")===0;
+    if(!auditing&&!range.Count&&action.indexOf('CDRBOX1:ean:new:')!==0) fail('请用选择工具选中图形，再运行工具箱。');
+    if(!auditing&&range.Count>300)fail('一次最多处理 300 个对象，请分批选择。');
     for(var i=1;i<=range.Count;i++)shapes.push(getShape(i));
     oldUnit=doc.Unit;doc.Unit=3;
-    var action='__TOOL_REQUEST__';
     var parts=action.split(':'), receipt='';
     if(/^R[0-9A-F]{8}$/.test(parts[parts.length-1]))receipt=' '+parts.pop();
-    if(action.length>200)fail('请在工具箱内重新选择操作。');
+    if(action.length>700)fail('请在工具箱内重新选择操作。');
     if(parts[0]!=='CDRBOX1'||!Object.prototype.hasOwnProperty.call(tools,parts[1])) fail('请从绘图工具箱悬浮条发起操作。');
     tools[parts[1]](parts.slice(2));
   } catch(e) {alert('绘图工具箱 · '+(e.message||String(e)));}

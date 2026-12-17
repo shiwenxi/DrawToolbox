@@ -147,10 +147,11 @@
  if(p.changeCount!=change){
    NSString*value=[p stringForType:@"public.utf8-plain-text"];Ink4 v;
    if(readInk(value,&v)){
+     if(mixPicking){mixPicking=NO;[self showMix:v];[self message:@"已读入对象色，选区改变后需要重新统计。"];return;}
      [self setMainInk:v];if(mode==2)[self message:F(@"对象取色 · %@",bookCode(v,2))];return;
    }
  }
- if(n<=0){if(mode==2)[self message:@"未收到对象颜色，请确认选中单个纯色图形。"];return;}
+ if(n<=0){if(mode==2||mixPicking)[self message:@"未收到对象颜色，请确认选中单个纯色图形。"];return;}
  after(.12,^{[self waitForInk:change attempt:n-1 ticket:t];});
 }
 - (void)fill:(id)s{[self execute:F(@"CDRBOX1:fill:%@",[self outputInk:(int)selectedRow index:(int)selectedIndex style:0])];}

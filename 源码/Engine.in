@@ -1,4 +1,4 @@
-// DRAWBAR 2.11 · macOS
+// DRAWBAR 2.15 · macOS · Tracking
 // CorelDRAW 2025 / macOS · 工具箱脚本运行时
 (function () {
   var doc, layer, range, shapes = [], started = false, temp = null, oldUnit;
@@ -29,14 +29,15 @@
   try {
     if (!host.Documents.Count) fail('先打开一个 CorelDRAW 文档。');
     doc=host.ActiveDocument; range=host.ActiveSelectionRange;layer=host.ActiveLayer;
-    if(!range.Count) fail('请用选择工具选中图形，再运行工具箱。');
-    if(range.Count>300)fail('一次最多处理 300 个对象，请分批选择。');
+    var action='__TOOL_REQUEST__';
+    var auditing=action.indexOf("CDRBOX1:audit:")===0;
+    if(!auditing&&!range.Count&&action.indexOf('CDRBOX1:ean:new:')!==0) fail('请用选择工具选中图形，再运行工具箱。');
+    if(!auditing&&range.Count>300)fail('一次最多处理 300 个对象，请分批选择。');
     for(var i=1;i<=range.Count;i++)shapes.push(getShape(i));
     oldUnit=doc.Unit;doc.Unit=3;
-    var action='__TOOL_REQUEST__';
     var parts=action.split(':'), receipt='';
     if(/^R[0-9A-F]{8}$/.test(parts[parts.length-1]))receipt=' '+parts.pop();
-    if(action.length>200)fail('请在工具箱内重新选择操作。');
+    if(action.length>700)fail('请在工具箱内重新选择操作。');
     if(parts[0]!=='CDRBOX1'||!Object.prototype.hasOwnProperty.call(tools,parts[1])) fail('请从绘图工具箱悬浮条发起操作。');
     tools[parts[1]](parts.slice(2));
   } catch(e) {alert('绘图工具箱 · '+(e.message||String(e)));}

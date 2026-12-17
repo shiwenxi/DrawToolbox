@@ -222,3 +222,19 @@ test('无效标注四色数值不创建任何标注',()=>{
  assert.equal(r.edits,0);assert.equal(r.alerts.length,1);
  }
 });
+test('组合轮廓按闭合面积绝对值标最外轮廓，忽略内孔、方向及开放路径',()=>{
+ const sub=(s,Area,x,y,Width,Height,Closed=true)=>({...path(s,Closed).Curve.SubPaths.Item(1),Area,BoundingBox:{x,y,Width,Height}})
+ const compound=(...ps)=>({Type:3,Curve:{SubPaths:{Count:ps.length,Item:i=>ps[i-1]}}})
+ const hole=sub(oval(10,10),314,-10,-10,20,20)
+ const outer=sub(reverse(oval(30,30)),-2828,-30,-30,60,60)
+ const open=sub(oval(100,100),31416,-100,-100,200,200,false)
+ for(const list of [[hole,outer,open],[open,outer,hole]]){
+   const obj=[-100,100,100,-100,compound(...list)]
+   assert.deepEqual(radial('dia:ur',[obj]).groups.map(g=>g.Name),['Φ60.00 mm'])
+   assert.deepEqual(radial('rad:all',[obj]).groups.map(g=>g.Name),['R30.00 mm'])
+ }
+ const box=[0,50,100,0,compound(hole,sub(rounded,4800,0,0,100,50))]
+ assert.deepEqual(radial('rad:ur',[box]).groups.map(g=>g.Name),['R12.00 mm'])
+ assert.equal(radial('dia:ur',[box]).edits,0)
+ assert.equal(radial('dia:ur',[[0,50,100,0,compound(open,open)]]).edits,0)
+})

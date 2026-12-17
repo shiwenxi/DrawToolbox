@@ -2,8 +2,24 @@
 // exact arcs. CDR 2025 uses a different cubic for rectangle corners.
 function curveDimensions(shape,box,diameter,corner,emit){
   var paths=shape.Curve&&shape.Curve.SubPaths;
-  if(!paths||Number(paths.Count)!==1)fail('请单独选择一条闭合轮廓，组合路径请先拆分。');
-  var path=paths.Item(1),segments=path.Segments,n=Number(segments.Count);
+  var path=null,count=paths?Number(paths.Count):0;
+  if(count===1)path=paths.Item(1);
+  else{
+    // Corel returns area in document units squared. Holes may have reversed winding.
+    var largest=0;
+    for(var pi=1;pi<=count;pi++){
+      var candidate=paths.Item(pi);
+      if(!candidate.Closed)continue;
+      var size=Math.abs(Number(candidate.Area));
+      if(isFinite(size)&&size>largest){largest=size;path=candidate;}
+    }
+    if(!path)fail('没有可标注的闭合外轮廓。');
+    var rect=path.BoundingBox;
+    box.l=Number(rect.x);box.b=Number(rect.y);
+    box.r=box.l+Number(rect.Width);box.t=box.b+Number(rect.Height);
+    if(!(box.r>box.l&&box.t>box.b))fail('无法读取外轮廓尺寸。');
+  }
+  var segments=path.Segments,n=Number(segments.Count);
   if(!path.Closed||!(n>=2&&n<=512))fail('请选择闭合的转曲正圆或带圆角的轮廓（最多 512 段）。');
   var w=box.r-box.l,h=box.t-box.b,cx=box.l+w/2,cy=box.b+h/2;
   var parts=[],points=[],straight=false,area=0,tau=2*Math.PI;
