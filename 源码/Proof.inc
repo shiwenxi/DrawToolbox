@@ -5,7 +5,7 @@ static NSArray *profileFiles(void){
 static NSColorSpace *loadPress(NSString*file){
  if(same(file,@"generic"))return [NSColorSpace genericCMYKColorSpace];
  if(![profileFiles() containsObject:file])return nil;
- NSString*path=[@"/Library/Corel/CorelDRAW Graphics Suite 2025/CommonData/Color" stringByAppendingPathComponent:file];
+ NSString*path=[F(@"/Library/Corel/CorelDRAW Graphics Suite %@/CommonData/Color",cdrYear?:@"2025") stringByAppendingPathComponent:file];
  NSData*data=[NSData dataWithContentsOfFile:path];
  if(!data.length)return nil;
  NSColorSpace*s=[[NSColorSpace alloc]initWithICCProfileData:data];

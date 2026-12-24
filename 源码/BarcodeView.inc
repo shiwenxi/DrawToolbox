@@ -1,4 +1,4 @@
-@interface LiveNumber:NSTextField @end
+@interface LiveNumber:PanelEntry @end
 @implementation LiveNumber
 - (void)textDidChange:(NSNotification*)note{
  [super textDidChange:note];[self sendAction:self.action to:self.target];
@@ -48,11 +48,11 @@ static NSString*fontDecode(NSString*s){
 - (void)drawRect:(NSRect)dirty{
  if(!_digits){
    NSString*msg=@"输入商品码后预览";
-   NSDictionary*a=@{@"NSFont":[NSFont systemFontOfSize:14 weight:.25],@"NSColor":C(soft)};
-   [msg drawAtPoint:NSMakePoint((320-[msg sizeWithAttributes:a].width)/2,77) withAttributes:a];return;
+   NSDictionary*a=@{@"NSFont":[NSFont systemFontOfSize:14 weight:.25],@"NSColor":uiColor(soft)};
+   [msg drawAtPoint:NSMakePoint((NSWidth(self.bounds)-[msg sizeWithAttributes:a].width)/2,NSHeight(self.bounds)/2-10) withAttributes:a];return;
  }
  double w=95*unit+mm[2]+mm[3],h=mm[0]+mm[4]+mm[5];
- double scale=fmin(308/w,162/h),x=(320-w*scale)/2,y=(174-h*scale)/2;
+ double scale=fmin((NSWidth(self.bounds)-12)/w,(NSHeight(self.bounds)-12)/h),x=(NSWidth(self.bounds)-w*scale)/2,y=(NSHeight(self.bounds)-h*scale)/2;
  [C(@"FFFFFF") setFill];[[NSBezierPath bezierPathWithRoundedRect:RECT(x,y,w*scale,h*scale) xRadius:0 yRadius:0]fill];
  double lead=digit[3]>0?digit[3]:(centered?5.5*unit:mm[2]/2);
  if(centered){
@@ -72,25 +72,28 @@ static NSString*fontDecode(NSString*s){
    char hex[7]={0};memcpy(hex,_layout.UTF8String+1+6*i,6);
    measured[i]=(strtol(hex,NULL,16)-8388608)/1000.;
  }
- double em=digit[0]*1.32727*scale;
- NSFont*f=[NSFont fontWithName:_family size:em]?:[NSFont monospacedSystemFontOfSize:em weight:0];
- NSDictionary*a=@{@"NSFont":f,@"NSColor":C(@"000000")};
+ NSFont*f=[NSFont fontWithName:_family size:100]?:[NSFont monospacedSystemFontOfSize:100 weight:0];
+ CTFontRef face=(__bridge CTFontRef)f;
  for(int i=0;i<13;i++){
-   NSString*t=F(@"%c",_digits.UTF8String[i]);
-   NSSize size=[t sizeWithAttributes:a];
+   UniChar ch=[_digits characterAtIndex:i];CGGlyph glyph;
+   if(!CTFontGetGlyphsForCharacters(face,&ch,&glyph,1))continue;
+   CGPathRef outline=CTFontCreatePathForGlyph(face,glyph,NULL);if(!outline)continue;
+   CGRect ink=CGPathGetPathBoundingBox(outline);
+   if(ink.size.height<=0){CGPathRelease(outline);continue;}
    double pitch=digit[1]>0?digit[1]:7*unit;
    double offset=i==0?-lead:unit*(i<=6?24:71)+((i-1)%6-2.5)*pitch;
    double gap=digit[2],height=digit[0];
    if(_layout.length==91){
      double*r=measured+(i==0?0:i<=6?5:10);
      height=r[2];gap=r[3];offset=r[0];
-     if(i)offset+=((i-1)%6-2.5)*(r[1]-fmin(5.75*unit,height*.66))/5;
+     if(i)offset+=((i-1)%6-2.5)*(digit[1]>0?digit[1]:(r[1]-fmin(5.75*unit,height*.66))/5);
    }
    CGContextRef ctx=[[NSGraphicsContext currentContext] CGContext];
    CGContextSaveGState(ctx);
    CGContextTranslateCTM(ctx,x+offset*scale,y+(mm[1]+gap+height/2)*scale);
-   CGContextScaleCTM(ctx,height/digit[0],height/digit[0]);
-   [t drawAtPoint:NSMakePoint(-size.width/2,-size.height/2) withAttributes:a];
+   double k=height*scale/ink.size.height;
+   CGContextScaleCTM(ctx,k,-k);CGContextTranslateCTM(ctx,-CGRectGetMidX(ink),-CGRectGetMidY(ink));
+   CGContextSetGrayFillColor(ctx,0,1);CGContextAddPath(ctx,outline);CGContextFillPath(ctx);CGPathRelease(outline);
    CGContextRestoreGState(ctx);
  }
 }

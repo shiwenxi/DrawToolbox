@@ -1,0 +1,5 @@
+const fs=require('fs'),read=p=>fs.readFileSync(p,'utf8')
+const common=read('modules/board-common.js')
+fs.writeFileSync('EngineBoard.js',read('Engine.in').replace('2.16 · macOS · Digit measurement','2.26 · macOS · Board').replace('/*MODULES*/',()=>common+read('modules/board-cdr.js')).replace('var auditing=',"var auditing=action.indexOf('CDRBOX1:board:make:')===0||"))
+fs.writeFileSync('BoardAdobe.js',read('Adobe.js').replace('function main()',()=>common+read('modules/board-adobe.js')+'\nfunction main()').replace("if(op==='trace')return traceAdobe();","if(op==='board')return boardAdobe();\n if(op==='trace')return traceAdobe();"))
+fs.writeFileSync('Board.html.out',read('board.html').replace('/*SOLVE*/',()=>read('board.js')))

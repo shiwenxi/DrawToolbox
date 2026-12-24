@@ -1,0 +1,696 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<style>
+:root{--a:#166e5a;--bg:#fbfffd;--ink:#1e423a;--dim:#52736a;--t:#e5f3ed;--line:#d4e7de;accent-color:var(--a)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);font:13px -apple-system;color:var(--ink);overflow:hidden}
+main{height:100vh;overflow:auto;padding:5px 15px 16px;display:flex;flex-direction:column;gap:8px}main>*{flex-shrink:0}main:not(.live),[hidden]{display:none!important}
+h2,h3,p{margin:0}h2{font-size:16px}h3{font-size:13px}small,p{color:var(--dim);font-size:12px;line-height:1.5}
+button,select,input,textarea{background:white;border:1px solid var(--line);border-radius:7px;min-height:30px;font:inherit;padding:4px 7px;color:inherit;max-width:100%}
+textarea{resize:vertical;width:100%;line-height:1.45}button{background:var(--t);font-weight:550;border:0;white-space:nowrap;color:var(--a);cursor:pointer}button:hover{filter:brightness(.95)}button:active{transform:translateY(1px)}button:disabled{opacity:.45;cursor:default}
+.hot,.on{background:var(--a);color:white}.hot{min-height:36px}input:focus,select:focus,textarea:focus{outline:1px solid var(--a)}
+.row,.field,label,header,footer{display:flex;align-items:center;gap:5px}.row>*{flex:1}header{justify-content:space-between}.field>span{width:69px;flex:none}.field>input,.field>select,.grow{flex:1}input[type=checkbox]{min-height:0;margin:2px}input[type=number]{width:60px}input[type=color]{width:42px;padding:2px}
+.box,details{border:1px solid var(--line);border-radius:10px;padding:9px;background:white}summary{cursor:pointer;font-weight:600;color:var(--a)}details[open] summary{margin-bottom:9px}
+.stack{display:grid;gap:7px}.chips{display:grid;gap:5px;grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}.chips button{overflow:hidden;text-overflow:ellipsis}
+footer{position:sticky;bottom:-16px;background:var(--bg);padding:7px 0 10px;margin-top:auto;border-top:1px solid var(--line);z-index:3}footer>*{flex:1}
+canvas{display:block;max-width:100%;margin:auto}#card{cursor:zoom-in;max-height:33vh}#viewer,#mat{background:#e6ebe9;overflow:auto;border-radius:9px;padding:7px;flex:1;min-height:175px;display:flex}#viewer canvas{flex:none;max-width:none}
+#overlay{position:fixed;inset:0;background:#e6ebe9;overflow:auto;padding:10px;z-index:5}#overlay button{position:sticky;left:0;top:0;z-index:2}#overlay canvas{max-width:none;width:145%}
+#choose div{flex:1;display:grid;gap:5px}#choose canvas{height:71px;width:100%;object-fit:contain;background:var(--t);border-radius:6px}#choose small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ink button{white-space:normal}#ink .action{display:flex;justify-content:space-between;align-items:center;padding:12px}#ink b{font-size:15px}
+#fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:6px}.tiny{font-size:12px;padding:4px 6px}#note{position:fixed;bottom:52px;left:14px;right:14px;color:white;background:#243633ed;padding:10px;border-radius:8px;z-index:10;pointer-events:none}
+#ink .plates{background:white;border:1px solid var(--line);border-radius:12px;padding:0 10px}
+.plates>div{display:flex;gap:6px;align-items:center;padding:11px 0}
+.plates>div+div{border-top:1px solid var(--line)}
+.plates b{flex:1;color:var(--ink)}
+#ink .plates button{white-space:nowrap;padding:7px 11px;color:var(--ink)}
+#ink .plates button.create{background:var(--ink);color:white;min-width:88px}
+#ink .plates button:disabled{opacity:.6}
+#mat{background:#eef2f3;border:1px solid #dde5e5}
+#emptyMask{margin:auto;text-align:center}
+#emptyMask p,#emptyMask small{color:#415353}
+#swatches{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+#swatches span{cursor:pointer}#swatches span.sel{outline:2px solid var(--a);outline-offset:1px}
+#colorbar{display:flex;align-items:center;gap:6px}#colorbar button{flex:none;width:28px;min-height:28px;padding:0;font-size:18px}
+#qrCanvas{background:white;image-rendering:pixelated;width:min(100%,33vh)}
+#qr textarea{resize:vertical;min-height:60px}
+#swatches span{width:22px;height:22px;border:1px solid #a8b1b0;border-radius:4px}
+.branding{padding:0 2px}.branding label{cursor:pointer;gap:7px}.branding button{background:none;color:var(--ink)}
+#showLogo{appearance:none;border:0;background:#a1adaa;position:relative;border-radius:12px;min-height:18px;width:32px;cursor:pointer;margin:0}
+#showLogo:checked{background:var(--ink)}
+#showLogo:before{position:absolute;content:"";left:2px;top:2px;height:14px;width:14px;border-radius:50%;background:white;transition:transform .14s}
+#showLogo:checked:before{transform:translateX(14px)}
+#wordMenu{position:fixed;z-index:14;padding:4px;background:white;border:1px solid var(--line);box-shadow:0 5px 22px #16251f32;border-radius:9px}
+#wordMenu button{background:white;color:var(--ink);text-align:left;padding:5px 19px}
+#wordMenu button:hover,#wordMenu button:focus-visible{background:var(--ink);color:white}
+#wordEditor{border:1px solid var(--line);border-radius:13px;box-shadow:0 10px 30px #10291f28;width:min(306px,92vw);padding:15px;color:var(--ink);background:var(--bg)}
+#wordEditor::backdrop{background:#152b244a}
+#wordInputs{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#wordInputs input:only-child{grid-column:1/-1}
+#wordInputs input{width:100%}
+#wordError{color:#aa3333}
+#proofTags button{white-space:normal;overflow-wrap:anywhere}
+#jobs{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr))}
+#jobs button,footer button{white-space:normal;padding:5px 2px}
+#wordMenu button{display:block;width:100%}
+.chips button{touch-action:none;white-space:normal;overflow-wrap:anywhere;cursor:grab}
+.chips .drag{opacity:.4}.chips .target{box-shadow:inset 0 0 0 2px var(--a)}
+#family{width:0}#swatches span{display:grid;place-items:center;width:auto;height:auto;padding:4px 7px;font-size:11px}
+@media(max-width:345px){#jobs{grid-template-columns:repeat(4,1fr)}#jobs h3{grid-column:1/-1}#fields{grid-template-columns:minmax(0,1fr)}}
+#proof{padding:0;overflow:hidden;gap:0}
+#proofPreview{padding:5px 15px 7px}
+#proofPreview .box{padding:6px}
+#proofPreview canvas{cursor:zoom-in;width:100%;height:clamp(60px,30vh,440px);object-fit:contain}
+#proofScroll{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 15px 12px}
+#proofScroll>*{flex-shrink:0}
+#proof footer{position:static;margin:0 15px}
+</style>
+<main id=proof>
+<div id=proofPreview><div class=box><canvas id=card onclick="enlarge(this)"></canvas></div></div>
+<section id=proofScroll>
+<header><select class=grow id=templates onchange="use(this.value)"></select><button onclick="saveTpl()">保存</button><button onclick="id('manage').open=true;id('tplName').focus()">另存为</button></header>
+<details id=manage><summary>模板管理与单位资料</summary><div class=stack>
+<header><input class=grow id=tplName placeholder="新模板名称"><button onclick="saveTpl(true)">另存</button><button onclick="delTpl()">删除</button></header>
+<div class=row><button onclick="send('export',{data:JSON.stringify(settingsOnly(t))})">导出模板</button><button onclick="send('import')">导入模板</button><button onclick="resetTpl()">恢复预设</button></div>
+<label>单位<input id=company class=grow></label>
+<header class=branding><label><input type=checkbox id=showLogo checked>显示公司 LOGO</label><button class=tiny onclick="pick('logo')">更换标志</button><button class=tiny onclick="setLogo('')">恢复默认</button></header>
+<textarea id=notice rows=4></textarea><small>模板保留固定资料、样式和手动记忆项。读取的确认单仅在本次编辑中使用。</small>
+</div></details>
+
+<div class=row><button class=hot id=loadArt onclick="readArt()">读取选中稿</button><button onclick="action('read')">读取已有信息</button></div>
+<header id=jobs><h3>本单内容</h3><button class=tiny onclick="send('inks')">统计色</button><button class=tiny onclick="boardInfo()">读取拼板</button><button class=tiny onclick="nextVer()">升版</button><button class=tiny onclick="newJob()">新单</button></header>
+<div id=fields></div><div id=colorbar><div id=swatches></div><button id=plusInk title="添加稿件选中对象的颜色" onclick="readArt(true)">＋</button><button id=minusInk title="删除选中色块" disabled onclick="removeInk()">−</button></div>
+<details><summary>选择工艺与确认项目</summary><div class=stack><div class=chips id=proofTags></div><div class=row><button onclick="editCraft()">＋ 添加工艺</button></div><small>拖动排序 · 右键改名或删除</small></div></details>
+<details><summary>字段管理 · 增减、排序与记忆</summary><div class=stack id=manageFields></div><header style="margin-top:6px"><input id=extraName placeholder="自定义字段名称" class=grow><button onclick="addField()">＋ 添加</button></header></details>
+<details><summary>位置和样式 · 毫米</summary><div class=stack>
+<div class=row><label>宽度<input type=number id=width min=60 max=900></label><label>行高<input id=rh type=number min=8 max=80></label></div>
+<div class=row><label>字高<input id=fs type=number min=2 max=12 step=.5></label><label>线宽<input type=number id=lw min=.1 max=2 step=.1></label></div>
+<div class=row><label>声明字高<input id=headSize type=number step=.5 min=3 max=60></label><label>左栏 %<input id=col type=number min=18 max=46></label></div>
+<label>字体<select class=grow id=family></select></label><label><input type=checkbox id=bold>声明加粗</label><label><input type=checkbox id=showNotice>显示印前声明</label>
+</div></details>
+</section><footer id=designActions><button class=hot onclick="action('create')">一键生成</button><button onclick="action('update')">更新</button><button onclick="action('remove')">移除信息栏</button></footer>
+</main>
+<main id=mark>
+<header><h2>工艺标注</h2><small>选中对象后点工艺</small></header>
+<canvas id=demo width=840 height=285></canvas>
+<div id=marks class=chips></div>
+<header><input class=grow id=custom placeholder="自定义工艺名称"><button onclick="editTag(1)">＋ 添加</button></header>
+<details><summary>管理工艺按钮</summary><div class=stack><select id=tagList></select><div class=row><button onclick="editTag(-1)">删除</button><button onclick="editTag(0)">改为输入值</button><button onclick="editTag(2)">上移</button><button onclick="editTag(3)">下移</button></div></div></details>
+<div class="box stack" id=style>
+<div class=row><select id=group><option>合并标注</option><option>分别标注</option></select><select id=dir><option>自动</option><option>右侧</option><option>左侧</option><option>上方</option><option>下方</option></select><input type=color id=color></div>
+<div class=row><label>框距 mm<input id=pad type=number min=0 max=100 step=.5></label><label>引线 mm<input id=lead type=number min=2 max=200></label></div>
+<div class=row><label>线宽 mm<input id=stroke type=number min=.1 max=3 step=.1></label><label>字号 pt<input id=pt type=number min=4 max=160></label></div>
+<div class=row><select id=dash><option>实线</option><option>虚线</option></select><select id=tip><option>箭头</option><option>圆点</option><option>无箭头</option></select></div></div>
+<p>拖动按钮排序，右键可改名或删除。框、带箭头的引线和文字可单独选取。拖动文字后松手，引线自动接回外框。PS 请用移动工具拖动文字图层。</p>
+<footer><button onclick="action('relink')">更新引线</button><button onclick="action('clearMarks')">清除工艺标注</button></footer></main>
+<main id=ink>
+<header><h2>白墨与光油</h2><small>Photoshop · 专色通道</small></header>
+<div class=plates>
+<div><b>白墨 · 全垫</b><button onclick="spot('all',true)">预览</button><button class=create onclick="spot('all')">生成 W1</button></div>
+<div><b>白墨 · 去黑</b><button onclick="spot('solo',true)">预览</button><button class=create onclick="spot('solo')">生成 W1</button></div>
+<div><b>光油 · 全图</b><button onclick="spot('oil',true)">预览</button><button class=create onclick="spot('oil')">生成 W2</button></div>
+</div>
+<p>去黑按画面颜色判断，白底、彩底上的黑字和独立黑色图案都会被排除。</p>
+<div id=mat><div id=emptyMask><svg width="142" height="65" viewBox="0 0 142 65"><circle cx="32" cy="32" r="29" fill="white"/><rect x="21" y="21" width="22" height="22" fill="#202427"/><path stroke="#556b68" stroke-width="2" fill="none" d="M63 32h16m-6-6 6 6-6 6"/><circle cx="111" cy="32" r="29" fill="#202427"/><rect x="100" y="21" width="22" height="22" fill="white"/></svg><p>原图　　　 去黑版</p><small>点击上方预览，查看实际覆盖范围</small></div><canvas hidden id=mask onclick="enlarge(this)"></canvas></div>
+<small id=coverage>深色代表有墨，白色代表留空。</small>
+<details><summary>高级设置</summary><div class=stack><label>黑色阈值<input type=range min=0 max=110 id=black><output id=bv></output></label>
+<label>白墨扩缩边 px<input type=number min=-20 max=20 id=grow></label><label>光油扩缩边 px<input type=number min=-20 max=20 id=oilGrow></label><small>负数缩边，正数扩边</small><small>阈值越高，去掉的深色越多。两个通道的不透明度均为 100%。</small></div></details>
+</main>
+<main id=compare>
+<header><h2>新旧稿件对比</h2><button onclick="clearPics()">清空</button></header>
+<div id=choose class=row></div>
+<div class=row><select id=view onchange="drawDiff()"><option>差异高亮</option><option>左右对比</option><option>闪烁对比</option><option>透明叠加</option><option>仅看差异</option></select><label><input id=align type=checkbox checked onchange="compare()">自动对齐</label></div>
+<label>灵敏度<input class=grow type=range min=1 max=100 value=85 id=sense onchange="compare()"><output id=sv>85</output></label>
+<label id=blendRow hidden>新稿透明度<input class=grow type=range id=blend oninput="drawDiff()"></label>
+<div id=viewer><canvas id=diff></canvas></div><small id=stats>支持图像、首张 PDF 页面或粘贴设计软件复制的图形。</small>
+<div class=row><button onclick="nextDiff(-1)">上一处</button><button onclick="nextDiff(1)">下一处</button><button onclick="zoom(.75)">−</button><button onclick="zoom(1.4)">＋</button><button onclick="zoom(0)">适应</button></div>
+<footer><button onclick="report()">导出对比报告</button><button class=hot onclick="compare()">开始对比</button></footer></main>
+<div id=wordMenu hidden role=menu><button role=menuitem id=editWord>更改文字</button><button id=deleteWord>删除文字</button></div>
+<dialog id=wordEditor><form id=wordForm class=stack>
+<h2 id=wordHeading>更改文字</h2><div id=wordInputs></div>
+<small>修改只影响当前列表，已生成的确认单需点「更新」。</small>
+<small hidden id=wordError></small>
+<div class=row><button type=button id=wordCancel>取消</button><button type=submit class=hot>确定</button></div>
+</form></dialog>
+<main id=qr>
+<h3>识别二维码</h3>
+<div class=row><button onclick="pick('qr')">打开图片</button><button onclick="pick('qr',true)">粘贴识别</button><button class=hot onclick="send('qrRead',{targetHost:host})">识别选中</button></div>
+<small id=qhelp>请仅保留一个清晰的二维码。识别后直接还原原图方格。</small>
+<div class="box stack"><canvas id=qrCanvas width=250 height=250 hidden></canvas><small id=qinfo>也可在下方输入网址或文字生成新码。</small></div>
+<textarea id=qtext rows=3 placeholder="输入二维码内容，或从图片识别" spellcheck=false></textarea>
+<div class=row><button id=qmake>按内容生成新码</button><button onclick="send('qrCancel');resetQR()">清空</button></div>
+<label class=field><span>二维码样式</span><select id=qstyle onchange="drawQR()"><option value=plain>标准方格</option><option value=wx>微信参考 · 双气泡</option></select></label>
+<label class=field>边长（含白边，mm）<input id=qsize type=number min=5 max=500 value=30></label>
+<div class=row><button onclick="outQR('copy')">复制图片</button><button onclick="outQR('png')">保存 PNG</button><button onclick="outQR('svg')">保存 SVG</button></div>
+<footer><select id=qformat aria-label="插入格式" onchange="this.dataset.chosen=1"><option value=png>图片</option><option value=svg>SVG 矢量</option></select><button style="flex:2" class=hot onclick="outQR('place')">生成到当前文档</button></footer>
+</main>
+<div id=overlay hidden onclick="this.hidden=true"><button>返回</button><canvas id=large></canvas></div><div id=note hidden></div>
+<script>
+const id=x=>document.getElementById(x),send=(op,o={})=>webkit.messageHandlers.studio.postMessage({op,...o}),txt=(s)=>String(s??''),num=(v,a,b)=>Math.max(a,Math.min(+v||0,b)),clone=o=>JSON.parse(JSON.stringify(o))
+let timer;function note(s){if(page===18&&id('coverage').textContent.startsWith('正在'))id('coverage').textContent=s;id('note').style.pointerEvents='none';id('note').textContent=s;id('note').hidden=false;clearTimeout(timer);timer=setTimeout(()=>id('note').hidden=true,3900)}
+window.onerror=(m,u,l)=>note(m+' · '+l)
+const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:Math.ceil(w),height:Math.ceil(h)})
+function enlarge(c){if(!c.width)return;const d=id('large');d.width=c.width;d.height=c.height;d.getContext('2d').drawImage(c,0,0);id('overlay').hidden=false}
+function button(t,fn){let b=document.createElement('button');b.textContent=t;b.onclick=fn;return b}
+function pick(to,paste=false){send(paste?'paste':'pick',{to})}
+const day=()=>new Date().toLocaleDateString('sv-SE'),tags='烫金 烫银 烫镭射 垫白 局部白墨 露铁 起凸 起鼓 压凹 局部UV 逆向UV 满版UV 光油 哑油 磨砂 覆膜 压纹'.split(' ')
+function preset(){
+let fields='产品名称 产品工艺 客户名称 产品编号 成品尺寸 材料规格 铁皮厚度 铁皮规格 拼板套数 零件数量 咬口方向 印刷颜色 制作数量 制作人员 稿件版本 初稿日期 修改日期 修改次数 修改内容 文件名称 备注'.split(' ').map((k,i)=>({k,show:i<2,keep:i===13||i===5,v:''}))
+return {fields,showLogo:true,company:'龍泰製罐',notice:'请仔细核对文字信息　签字后制作\n如签字后出现字体版权问题和信息错误\n本厂概不负责',showNotice:true,width:180,rh:22,fs:3.8,headSize:9.5,col:25,bold:false,lw:.45,side:'下方',gap:8,family:'PingFang SC',logo:'',date:day()}
+}
+const base='龍泰製罐客户确认单'
+let cfg={templates:{[base]:preset()},name:base,tags,mark:{group:'合并标注',dir:'自动',pad:2,lead:18,pt:12,color:'#c03644',stroke:.28,dash:'实线',tip:'箭头'},black:55,grow:0},t,ref=new Image,logo,page,loaded=false,host=0,jobTags=[],plan,docKey=''
+function settingsOnly(src){
+ const a=clone(src)
+ delete a.internal;delete a.date;delete a.swatches;delete a.autoDate
+ for(const f of a.fields){
+  if(!f.keep||f.autoValue!==undefined||f.autoTags||f.k==='印刷颜色')f.v=''
+  delete f.autoValue;delete f.autoTags;delete f.jobCleared
+ }
+ return a
+}
+function save(){
+ if(!loaded)return
+ let templates=Object.fromEntries(Object.entries(cfg.templates).map(([name,v])=>[name,settingsOnly(v)]))
+ send('save',{data:JSON.stringify({...cfg,templates})})
+}
+function enter(n,k,theme){if(page!==n)closeWords();if(host!==k){jobTags=[];clearArt()};host=k;page=n;id('overlay').hidden=true
+if(n===20&&!id('qformat').dataset.chosen)id('qformat').value=k===2?'svg':'png'
+id('qhelp').textContent=k===1?'请选中完整二维码。CDR 识别会将选中对象复制到剪贴板。':'请仅保留一个清晰的二维码。识别后直接还原原图方格。'
+
+;['a','ink','dim','bg','t','line'].forEach((key,i)=>document.documentElement.style.setProperty('--'+key,'#'+theme[[0,2,3,4,6,7][i]]))
+;['mark','compare','ink','proof','qr'].forEach((v,i)=>id(v).classList.toggle('live',i+16===n));document.querySelectorAll('#ink button').forEach(b=>b.disabled=k!==3)
+if(k!==3)id('coverage').textContent='请先切换到 Photoshop。';else if(!id('mask').dataset.ready)id('coverage').textContent='深色代表专色覆盖区域。'
+
+document.querySelectorAll('#choose>div').forEach(v=>v.lastChild.hidden=k===1)
+if(n===17)drawDiff()}
+let families=[]
+function boot(data,img,fonts=[]){if(data)try{cfg=JSON.parse(data)}catch{};for(let key of Object.keys(cfg.templates)){
+ if(key==='内部生产单'||/^稿件信息\s+.*\d[:：]\d/.test(key))delete cfg.templates[key]
+ else cfg.templates[key]=settingsOnly(cfg.templates[key])
+}
+cfg.templates[base]??=preset();if(!Object.hasOwn(cfg.templates,cfg.name))cfg.name=base
+for(let v of Object.values(cfg.templates))for(let f of v.fields)if(!f.v)f.jobCleared=true
+if(!cfg.ink461){if(cfg.black===38)cfg.black=55;cfg.ink461=true}families=fonts;cfg.oilGrow??=cfg.grow;ref.onload=render;ref.src=img;loaded=true;use(cfg.name);fillTags();initSettings()}
+function use(name,draft=null){if(t&&(draft||t!==cfg.templates[name])){clearArt();jobTags=[]}t=draft||cfg.templates[name];delete t.internal;delete t.checks;delete t.checkWords
+t.crafts=Array.isArray(t.crafts)?t.crafts:cfg.tags.map(k=>craftName(k));t.aliases=Array.isArray(t.aliases)?t.aliases:(Array.isArray(t.craftNames)?t.craftNames:[]);delete t.craftNames
+id('family').replaceChildren(...[...new Set([t.family,...families])].map(k=>new Option(k,k)))
+t.showLogo=t.showLogo!==false;if(!draft&&t.autoDate!==false)t.date=day();cfg.name=name;id('templates').replaceChildren(...Object.keys(cfg.templates).map(x=>new Option(x,x)));id('templates').value=name;id('tplName').value=''
+for(let k of ['showLogo','company','notice','width','rh','fs','headSize','lw','col','family','showNotice','bold']){
+ let e=id(k),p=e.type==='checkbox'?'checked':'value';e[p]=t[k];e.oninput=()=>{t[k]=e.type==='number'?num(e.value,+e.min,+e.max):e[p];render();save()}}
+id('family').onchange=()=>{if(t.family!==id('family').value)id('family').oninput()}
+setLogo(t.logo,true);fields();fillTags();save()}
+function setLogo(src,restore=false){if(!restore)t.showLogo=id('showLogo').checked=true;t.logo=src;logo=null;if(src){logo=new Image;logo.onload=render;logo.src=src}render();save()}
+function saveTpl(as){if(as){let k=id('tplName').value.trim();if(!k||k in cfg.templates)return note('请填写新的模板名称');cfg.templates[k]=clone(t);use(k)}else if(t!==cfg.templates[cfg.name])cfg.templates[cfg.name]=settingsOnly(t);save();note('已保存，重开时沿用这个模板')}
+function delTpl(){if(cfg.name===base)return note('内置模板可恢复预设');ask('删除模板「'+cfg.name+'」？',()=>{delete cfg.templates[cfg.name];use(base)})}
+function resetTpl(){ask('恢复当前模板的默认内容？',()=>{cfg.templates[cfg.name]=preset();use(cfg.name)})}
+function nextVer(){let f=t.fields.find(q=>q.k==='稿件版本'),n=Number((f?.v||'').match(/\d+$/)?.[0]||0);setField('稿件版本','V'+(n+1));setField('修改日期',day());setField('修改次数',String(n))}
+function newJob(){
+ if(reading)return note('请等待读取完成')
+ const source=t
+ ask('清空未勾选记忆的本单内容？',()=>{
+  if(source!==t||reading||page!==19)return
+  const fresh=clone(t)
+  for(let f of fresh.fields)if(!f.keep){
+   f.v='';f.jobCleared=true;delete f.autoValue;delete f.autoTags
+  }
+  if(!fresh.fields.find(f=>f.k==='印刷颜色')?.keep)fresh.swatches=[]
+  fresh.date=day();fresh.autoDate=true
+  jobTags=[];clearArt();if(t===cfg.templates[cfg.name])cfg.templates[cfg.name]=fresh;t=fresh
+  fields();save()
+ })
+}
+function resumeUpdate(ticket,key,data){
+ if(!reading||reading.ticket!==ticket)return
+ let request=reading;clearArt()
+ if(page!==19||host!==request.host||t!==request.template)return
+ let prior
+ try{prior=JSON.parse(data);if(!Array.isArray(prior.fields))throw Error()}catch{return note('未找到原单记录，已保留原单。')}
+ t=clone(t)
+ for(let f of t.fields){
+  if(!f.jobCleared)continue
+  let old=prior.fields.find(x=>x.k===f.k)
+  if(old&&!f.v){
+   f.v=old.v||''
+   if(old.autoTags)f.autoTags=old.autoTags
+   if(old.autoValue)f.autoValue=old.autoValue
+   if(f.k==='印刷颜色'&&!t.swatches?.length)t.swatches=prior.swatches||[]
+  }
+  delete f.jobCleared
+ }
+ fields();save();action('update','',key)
+}
+function ask(s,fn){let b=id('note');clearTimeout(timer);b.hidden=false;b.style.pointerEvents='auto';let done=()=>{b.hidden=true;b.style.pointerEvents='none'};b.replaceChildren(s,button('取消',done),button('确定',()=>{done();fn()}))}
+function addField(){let k=id('extraName').value.trim();if(!k||t.fields.some(f=>f.k===k))return note('请输入未使用的名称');t.fields.push({k,v:'',show:true,keep:false});id('extraName').value='';fields();save()}
+function loadSwatches(items){t.swatches=items;setField('印刷颜色','')}
+function removeInk(){
+ const sw=id('swatches').querySelector('.sel')?.sw
+ if(!sw||reading)return
+ t.swatches=t.swatches.filter(v=>v!==sw)
+ const f=t.fields.find(v=>v.k==='印刷颜色')
+ if(f){f.show=t.swatches.length>0;f.v='';delete f.jobCleared}
+ fields();save()
+}
+function fields(){
+ id('minusInk').disabled=true
+ id('swatches').replaceChildren()
+ if(t.fields.some(f=>f.show&&f.k==='印刷颜色'))for(let sw of t.swatches||[]){let v=document.createElement('span');v.style.background='#'+sw.hex;v.style.color=inkText(sw);v.textContent=inkLabel(sw);v.sw=sw;v.tabIndex=0;v.role='button'
+ v.onclick=()=>{id('swatches').querySelector('.sel')?.classList.remove('sel');v.classList.add('sel');id('minusInk').disabled=false}
+ v.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();v.click()}}
+ id('swatches').append(v)}
+
+ let list=id('fields'),m=id('manageFields');list.replaceChildren();m.replaceChildren()
+ function entry(k,v,fn){let row=document.createElement('label');row.className='field';let s=document.createElement('span');s.textContent=k;let i=document.createElement('input');i.placeholder='填写'+k;i.value=v;i.oninput=()=>{fn(i.value);render();save()};row.append(s,i);list.append(row)}
+ entry('日期',t.date,v=>{t.date=v;t.autoDate=false})
+ t.fields.forEach((f,i)=>{if(f.show&&!(f.k==='印刷颜色'&&t.swatches?.length))entry(f.k,f.v,v=>{f.v=v;delete f.jobCleared;delete f.autoValue;delete f.autoTags})
+ let r=document.createElement('header'),k=document.createElement('input');k.className='grow';k.value=f.k;k.onchange=()=>{if(k.value.trim())f.k=k.value.trim();fields();save()}
+ function check(p,n){let l=document.createElement('label'),b=document.createElement('input');b.type='checkbox';b.checked=f[p];b.onchange=()=>{f[p]=b.checked;fields();save()};l.append(b,n);return l}
+ function move(d){if(i+d<0||i+d>=t.fields.length)return;t.fields.splice(i,1);if(d)t.fields.splice(i+d,0,f);fields();save()}
+ r.append(check('show',''),k,check('keep','记忆'),button('↑',()=>move(-1)),button('↓',()=>move(1)),button('×',()=>move(0)));m.append(r)})
+ render();fillTags()}
+function setField(k,v){let f=t.fields.find(x=>x.k===k);if(!f)t.fields.push(f={k});f.show=true;f.v=v;delete f.jobCleared;fields();save()}
+let reading=null
+function clearArt(){
+ reading=null;id('loadArt').disabled=false;id('loadArt').textContent='读取选中稿'
+}
+function readArt(addInk=false){
+ if(reading)return
+ reading={host,template:t,addInk};id('loadArt').disabled=true;id('loadArt').textContent='正在读取…'
+ send('currentArt')
+}
+function artFailed(msg){clearArt();note(msg)}
+function currentArt(info){
+ let request=reading;clearArt()
+ if(!request||request.host!==host||request.template!==t||page!==19)return
+ if(request.addInk){
+  const colors=[...(t.swatches||[])],was=colors.length
+  for(let sw of info.inks)if(!colors.some(v=>v.ink.join()===sw.ink.join()))colors.push(sw)
+  if(colors.length===was)return note(info.inks.length?'选中的颜色已在列表中':'请在稿件中选择有纯色填充或描边的对象')
+  loadSwatches(colors);note('已添加 '+(colors.length-was)+' 色');return
+ }
+ let name=info.name.trim(),base=name.replace(/\.(cdr|ai|psd|psb|eps|svg|png|pdf|jpe?g|tiff?|webp|bmp|gif)$/i,'')
+ let dim=[info.w,info.h].map(v=>+Number(v).toFixed(3)).join(' × ')+' mm'
+ function put(k,v,visible){
+  let f=t.fields.find(x=>x.k===k)
+  if(!f)t.fields.push(f={k,show:false,keep:false})
+  delete f.jobCleared;f.v=v;if(visible!==undefined)f.show=visible
+  return f
+ }
+ put('文件名称',name)
+ let product=t.fields.find(x=>x.k==='产品名称')
+ if(!product||!product.v||product.v==='剪贴板'||product.v===product.autoValue){
+  let v=/^(未命名|未标题|Untitled)\s*[- ]?\d*$/i.test(base)?'':base
+  put('产品名称',v,true).autoValue=v
+ }
+ let size=t.fields.find(x=>x.k==='成品尺寸')
+ if(info.w>0&&info.h>0&&(!size||!size.v||size.v===size.autoValue))put('成品尺寸',dim,true).autoValue=dim
+ jobTags=[...new Set(info.tags.map(k=>k.trim()).filter(Boolean))]
+ let f=t.fields.find(x=>x.k==='产品工艺')||put('产品工艺','',true)
+ let manual=f.v.split('、').filter(v=>v&&!(f.autoTags||[]).includes(v))
+ f.autoTags=jobTags.map(k=>t.aliases?.find(a=>a[0]===k)?.[1]||k).filter(v=>!manual.includes(v))
+ f.v=[...new Set([...manual,...f.autoTags])].join('、')
+ if(f.autoTags.length)f.show=true
+ for(let label of f.autoTags)if(!t.crafts.includes(label)&&!label.includes('、')&&label.length<=40)t.crafts.push(label)
+ t.swatches=info.inks
+ put('印刷颜色','',t.swatches.length>0)
+ fields();save()
+ note(name+' · '+(t.swatches.length?t.swatches.length+' 色':'未识别到纯色')+' · '+jobTags.length+' 项工艺')
+}
+function boardInfo(){send('board')}
+function boardData(x){if(!x)return note('请先在拼板页计算并选定方案');for(let [k,v] of Object.entries(x))setField(k,v)}
+function craftName(k){return t.craftNames?.find?.(x=>Array.isArray(x)&&x[0]===k&&typeof x[1]==='string')?.[1]||k}
+const menu=id('wordMenu'),editor=id('wordEditor')
+let editing=null
+function closeWords(){menu.hidden=true;if(editor.open)editor.close();editing=null}
+function wordMenu(e,k,mark=false){
+ e.preventDefault();e.stopPropagation()
+ editing={template:t,key:k,mark}
+ menu.hidden=false
+ menu.style.left=Math.max(3,Math.min(e.clientX,innerWidth-menu.offsetWidth-4))+'px'
+ menu.style.top=Math.max(3,Math.min(e.clientY,innerHeight-menu.offsetHeight-4))+'px'
+ id('editWord').focus({preventScroll:true})
+}
+document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeWords()})
+id('proofScroll').addEventListener('scroll',()=>menu.hidden=true)
+window.addEventListener('blur',()=>menu.hidden=true)
+function editCraft(){editing={template:t,key:null,mark:false};id('editWord').click()}
+function commitCraft(name){
+ let {key,mark}=editing,list=mark?cfg.tags:t.crafts
+ if(key!==null&&list.indexOf(key)<0)return closeWords()
+ if(key===null)list.push(name)
+ else if(name)list.splice(list.indexOf(key),1,name)
+ else list.splice(list.indexOf(key),1)
+ if(!mark&&key!==null){
+  let original=t.aliases.find(pair=>pair[1]===key)?.[0]||key
+  t.aliases=t.aliases.filter(pair=>pair[1]!==key&&pair[0]!==original)
+  if(name)t.aliases.push([original,name])
+  let f=t.fields.find(x=>x.k==='产品工艺')
+  if(f&&f.v.split('、').some(x=>x.trim()===key))f.v=[...new Set(f.v.split('、').map(x=>x.trim()===key?name:x).filter(Boolean))].join('、')
+ }
+ closeWords();fields();save()
+}
+id('deleteWord').onclick=()=>{
+ menu.hidden=true
+ let item=editing
+ ask('删除工艺按钮「'+item.key+'」？',()=>{if(item===editing&&t===item.template)commitCraft('')})
+}
+id('editWord').onclick=()=>{
+ menu.hidden=true
+ if(!editing||editing.template!==t)return
+ let input=document.createElement('input');input.value=editing.key||'';input.maxLength=40;input.placeholder='工艺名称'
+ id('wordHeading').textContent=editing.key?'更改工艺文字':'添加工艺'
+ id('wordInputs').replaceChildren(input);id('wordError').hidden=true
+ editor.showModal();input.select()
+}
+id('wordCancel').onclick=closeWords
+id('wordForm').onsubmit=e=>{
+ e.preventDefault()
+ if(!editing||editing.template!==t)return closeWords()
+ let name=id('wordInputs').firstChild.value.trim(),list=editing.mark?cfg.tags:t.crafts
+ if(!name||name.includes('、')||name!==editing.key&&list.includes(name)){
+  id('wordError').textContent='请填写单个不重复的工艺名称';id('wordError').hidden=false;return
+ }
+ commitCraft(name)
+}
+function addCraft(k){let f=t.fields.find(x=>x.k==='产品工艺'),a=(f?.v||'').split('、').filter(Boolean);if(a.includes(k))a=a.filter(x=>x!==k);else a.push(k);setField('产品工艺',a.join('、'))}
+
+function inkLabel(sw){return sw.ink.map((v,i)=>'CMYK'[i]+Math.round(v*100)/100).join(' ')}
+function inkText(sw){let rgb=parseInt(sw.hex,16);return ((rgb>>16)*299+((rgb>>8)&255)*587+(rgb&255)*114)>145000?'#000':'#fff'}
+let textTicket=0,textTimer,waitingText=false,afterText=null
+function receiveText(ticket,url){
+ if(ticket!==textTicket)return
+ function finish(im){
+  if(ticket!==textTicket)return
+  if(im){
+   let c=id('card'),g=c.getContext('2d')
+   g.save();g.resetTransform();g.drawImage(plan.paper,0,0);g.drawImage(im,0,0);g.restore()
+   if(!id('overlay').hidden&&page===19)enlarge(c)
+  }else note('系统字体渲染失败，已使用备用字体')
+  waitingText=false
+  let fn=afterText;afterText=null;if(fn)fn()
+ }
+ if(!url)return finish(null)
+ let im=new Image;im.onload=()=>finish(im);im.onerror=()=>finish(null);im.src=url
+}
+function render(){
+ if(!t)return
+ const c=id('card'),W=t.width,col=W*t.col/100,r=t.rh,l=t.lw,f=t.fs,head=t.headSize
+ let ops=[],y=l,ctx=c.getContext('2d'),font=(size,b)=> (b?'bold ':'')+(size*10)+'px "'+t.family.replaceAll('"','')+'",sans-serif'
+ function wrap(str,size,width,b){let out=[];ctx.font=font(size,b);for(let p of str.split('\n')){let line='';for(let ch of p){if(line&&ctx.measureText(line+ch).width>width*10){out.push(line);line=''}line+=ch}out.push(line)}return out}
+ function text(str,x,y,size,b=false,kind){
+  if(str)ops.push(kind?['T',x,y,size,str,+b,null,kind]:['T',x,y,size,str,+b])
+ }
+ function line(x,y,a,b){ops.push(['L',x,y,a,b,l])}
+ const top=y,left=l,right=W-l
+ line(left,y,right,y)
+ function fit(value,x,top,width,height,limit=40){
+  if(!value)return
+  let lo=.3,hi=Math.min(height*.93,limit)
+  for(let i=0;i<14;i++){let size=(lo+hi)/2;ctx.font=font(size,false);if(ctx.measureText(value).width/10<=width)lo=size;else hi=size}
+  ctx.font=font(lo,false)
+  let m=ctx.measureText(value),asc=m.actualBoundingBoxAscent/10,desc=m.actualBoundingBoxDescent/10
+  text(value,x+(width-m.width/10)/2,top+(height+asc-desc)/2,lo)
+ }
+ function inks(x,top,width){
+  let n=Math.max(1,Math.min(t.swatches.length,Math.floor(width/30))),step=Math.min(48,width/n),h=Math.max(9,Math.min(r*.6,16))
+  t.swatches.forEach((sw,i)=>{
+   let a=x+i%n*step,b=top+Math.floor(i/n)*h
+   ops.push(['S',a,b,step-1,h-1,sw.ink,sw.hex])
+   fit(inkLabel(sw),a+1.6,b+1,step-4.2,h-3,Math.min(f,3.5))
+   ops[ops.length-1][6]=inkText(sw)
+  })
+  return Math.ceil(t.swatches.length/n)*h
+ }
+ function row(str,min){
+  let cut=str.indexOf('：'),key=str.slice(0,cut),value=str.slice(cut+1)
+  if(cut>0&&['产品名称','产品工艺'].includes(key)){
+   let h=Math.max(min,r,2.6*f+4),a=wrap(value,Math.min(f*1.2,r*.45),W-col-5,false)
+   h=Math.max(h,4+f*1.35+a.length*f*1.6)
+   text(key+'：',col+2,y+f+1,f)
+   let dy=(h-f*1.35-2.5)/a.length
+   a.forEach((line,i)=>fit(line,col+2,y+f*1.35+1+dy*i,W-col-5,dy))
+   y+=h
+  }else if(key==='印刷颜色'&&t.swatches?.length){
+   text('印刷颜色：',col+2,y+f+1,Math.min(f,(W-col-4)/5));y+=f+3
+   y+=inks(col+2,y,W-col-4)+1
+  }else{
+   let a=wrap(str,f,W-col-5,false),h=Math.max(min,4+f*1.42*a.length)
+   a.forEach((s,i)=>text(s,col+2,y+2+f+i*1.42*f,f));y+=h
+  }
+  line(col,y,right,y)
+ }
+ let im=logo||ref
+ {
+  ops=[];let margin=Math.max(2,W*.027),L=margin,R=W-margin,fw=R-L,unit=Math.min(1,W/155),header=Math.max(22*unit,1.25*r),labelW=fw*t.col/100
+  const rule=(y,w=l*.48)=>ops.push(['L',L,y,R,y,w])
+  function lead(str,x,y,size,bold=false){text(str,x,y,size,bold)}
+  function brand(x,y,boxW,boxH){
+   if(!im.complete||!im.naturalWidth)return
+   let k=Math.min(boxW/im.naturalWidth,boxH/im.naturalHeight),a=k*im.naturalWidth,b=k*im.naturalHeight
+   ops.push(['I',x+(boxW-a)/2,y+(boxH-b)/2,a,b,[0,0,im.naturalWidth,im.naturalHeight]])
+  }
+  y=margin
+  let logoW=Math.min(fw*.16,header*.8),dateW=fw*.31
+  if(t.showLogo)brand(L,y,logoW,header)
+  let titleX=t.showLogo?L+logoW+fw*.032:L,headWidth=R-dateW-titleX-4,caption=t.showLogo&&(logo||!['龍泰製罐','龙泰制罐'].includes(t.company))?t.company:'CUSTOMER APPROVAL'
+  lead('印前确认单',titleX,y+header*.52,Math.min(header*.43,headWidth/5.25),true)
+  lead(caption,titleX,y+header*.84,Math.min(header*.16,headWidth/Math.max(1,caption.length*(logo?1:.68))))
+  lead('日期',R-dateW,y+header*.31,Math.min(f,header*.22))
+  fit(t.date,R-dateW,y+header*.35,dateW,header*.57)
+  y+=header+margin*.75;rule(y,l*1.65)
+  for(let item of t.fields.filter(f=>f.show)){
+   let main=['产品名称','产品工艺'].includes(item.k),x=L+labelW,w=R-x-1,lines=wrap(item.v,Math.min(f*1.3,r*.5),w,false),labelSize=Math.min(f,(labelW-2)/Math.max(1,item.k.length)),h=Math.max(r*(main?1.08:.75),4+f*lines.length*1.7)
+   if(item.k==='印刷颜色'&&t.swatches?.length){
+    h=inks(x,y+2,w)+4
+   }else{
+    let inner=h-5
+    lines.forEach((v,i)=>fit(v,x,y+2.5+inner*i/lines.length,w,inner/lines.length))
+   }
+   lead(item.k,L+1,y+h/2+labelSize*.36,labelSize,true)
+   y+=h;rule(y)
+  }
+  let split=L+fw*.61,ns=Math.min(head,split-L-4),notice=t.showNotice&&t.notice.trim()?wrap(t.notice,ns,split-L-3,t.bold):[],fh=Math.max(1.27*r,2*f+11,notice.length*ns*1.45+8)
+  if(notice.length){
+   ops.push(['L',split,y+3,split,y+fh-3,l*.48])
+   notice.forEach((v,i)=>text(v,L+1,y+(fh-notice.length*ns*1.45)/2+ns+i*ns*1.45,ns,t.bold,'notice'))
+  }
+  let signX=notice.length?split+4:L+1,signSize=Math.min(f,(R-signX-2)/7)
+  lead('客户签字',signX,y+fh-3-signSize*.17,signSize,true)
+  ops.push(['L',signX+signSize*4+2,y+fh-3,R-1,y+fh-3,l*.65])
+  y+=fh+margin*.55
+ }
+ let H=y+l,scale=Math.min(12,2400/W,6000/H,Math.sqrt(11500000/(W*H)));c.width=Math.ceil(W*scale);c.height=Math.ceil(H*scale)
+ ctx.scale(scale,scale);ctx.fillStyle='white';ctx.fillRect(0,0,c.width/scale,c.height/scale);ctx.strokeStyle='#000';ctx.lineWidth=.25;ctx.strokeRect(.125,.125,W-.25,H-.25);ctx.fillStyle=ctx.strokeStyle='#201b18';ctx.lineWidth=l
+ let image='',rows=[]
+ for(let [op,x,y,a,b,d,hex] of ops){
+ if(op==='S'){ctx.save();ctx.fillStyle='rgb('+d.slice(0,3).map(v=>Math.round(255*(1-v/100)*(1-d[3]/100))).join(',')+')';ctx.fillStyle='#'+hex;ctx.fillRect(x,y,a,b);ctx.strokeStyle='#999';ctx.lineWidth=.12;ctx.strokeRect(x,y,a,b);ctx.restore()}
+ if(op==='L'){ctx.lineWidth=d;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke()}
+ if(op==='T'){ctx.font=font(a,d);rows.push([x*scale,y*scale,a*scale,b,d,hex||'',ctx.measureText(b).width*scale/10])}
+ if(op==='I'){ctx.drawImage(im,...d,x,y,a,b);let ratio=Math.min(1,960/Math.max(d[2],d[3])),u=canvas(d[2]*ratio,d[3]*ratio);u.getContext('2d').drawImage(im,...d,0,0,u.width,u.height);image=u.toDataURL()}
+ }
+ let paper=canvas(c.width,c.height);paper.getContext('2d').drawImage(c,0,0)
+ plan={W,H,ops,image,paper}
+ for(let [x,y,size,str,bold,color] of rows){
+  ctx.save();ctx.resetTransform();ctx.font=font(size/10,bold)
+  if(color)ctx.fillStyle=color
+  ctx.fillText(str,x,y)
+  if(bold){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.028*size;ctx.strokeText(str,x,y)}
+  ctx.restore()
+ }
+ clearTimeout(textTimer);waitingText=true;afterText=null
+ let msg={ticket:++textTicket,family:t.family,rows,w:c.width,h:c.height}
+ textTimer=setTimeout(()=>send('proofText',msg),35)
+}
+function fillTags(){
+ let a=t.fields.find(x=>x.k==='产品工艺')?.v.split('、')||[]
+ for(let mark of [false,true]){
+  let grid=id(mark?'marks':'proofTags'),list=mark?cfg.tags:t.crafts
+  grid.replaceChildren(...list.map((k,i)=>{
+   let b=button(k,()=>mark?action('mark',k):addCraft(k))
+   if(!mark&&a.some(x=>x.trim()===k))b.className='on'
+   b.title=k+' · 拖动排序，右键编辑';b.oncontextmenu=e=>wordMenu(e,k,mark)
+   b.onpointerdown=e=>{
+    if(e.button||e.ctrlKey||!e.isPrimary)return
+    let dest,drag=false
+    if(e.isTrusted)b.setPointerCapture(e.pointerId)
+    b.onpointermove=m=>{
+     if(!drag&&Math.hypot(m.clientX-e.clientX,m.clientY-e.clientY)<5)return
+     drag=true;b.classList.add('drag');dest?.classList.remove('target')
+     dest=document.elementFromPoint(m.clientX,m.clientY)?.closest('button')
+     if(dest?.parentNode!==grid)dest=null
+     dest?.classList.add('target')
+    }
+    b.onpointerup=b.onpointercancel=u=>{
+     b.onpointermove=b.onpointerup=b.onpointercancel=null
+     if(!drag)return
+     let j=Array.from(grid.children).indexOf(dest)
+     if(u.type==='pointerup'&&j>=0&&j!==i){list.splice(j,0,list.splice(i,1)[0]);save()}
+     b.onclick=null;fillTags()
+    }
+   }
+   return b
+  }))
+ }
+ id('tagList').replaceChildren(...cfg.tags.map(k=>new Option(k,k)))}
+function editTag(op){let s=id('custom').value.trim(),a=cfg.tags,i=id('tagList').selectedIndex,j=i
+ if([0,1].includes(op)&&(!s||s.includes('、')||s.length>40||a.includes(s)))return note('请填写新工艺名称')
+ if(op===1)a.push(s);else if(i>=0){if(!op)a[i]=s;else if(op<0)a.splice(i,1);else{j=Math.max(0,Math.min(a.length-1,i+(op===2?-1:1)));a.splice(j,0,a.splice(i,1)[0])}}
+ id('custom').value='';fillTags();id('tagList').selectedIndex=op===1?a.length-1:j;save()}
+function initSettings(){for(let k of [...Object.keys(cfg.mark),'black','grow','oilGrow']){let o=k in cfg.mark?cfg.mark:cfg,e=id(k);e.value=o[k];e.oninput=()=>{o[k]=['range','number'].includes(e.type)?num(e.value,+e.min,+e.max):e.value;demo();save()}}demo()}
+function demo(){let m=cfg.mark;id('bv').value=cfg.black;let c=id('demo'),x=c.getContext('2d');x.save();x.scale(3,3);x.clearRect(0,0,280,95);x.fillStyle='#e4ebe9';x.fillRect(8,7,145,81);x.fillStyle='#375149';x.font='bold 22px Georgia';x.fillText('LOGO',43,55);x.strokeStyle=x.fillStyle=m.color;x.lineWidth=Math.min(m.stroke*3,4);if(m.dash==='虚线')x.setLineDash([5,3]);let p=Math.min(14,m.pad*1.5);x.strokeRect(40-p,35-p,79+2*p,24+2*p);x.setLineDash([]);x.beginPath();x.moveTo(119+p,47);x.lineTo(167,47);x.lineTo(191,20);x.lineTo(255,20);x.stroke();x.font='bold 14px sans-serif';x.fillText('烫金',207,16);x.restore()}
+function action(op,label='',expected=''){
+ if(reading&&['create','update','read','remove'].includes(op))return note('请等待读取完成')
+ if(op==='update'&&!expected&&t.fields.some(f=>f.jobCleared)){
+  let ticket=String(Date.now())
+  reading={ticket,host,template:t};id('loadArt').disabled=true
+  send('restoreProof',{ticket});return
+ }
+ if(['create','update'].includes(op)&&waitingText){afterText=()=>action(op,label,expected);return}
+ let o={action:op,label,expected,targetHost:host,...cfg.mark}
+ if(['create','update'].includes(op)&&t.showLogo&&!plan.image)return note('标志未加载完成，请检查图片');if(op==='remove'||op==='clearMarks')return ask(op==='remove'?'移除当前工具箱信息栏？':'清除当前文件的工具箱工艺标注？',()=>send('host',o))
+ if(['create','update'].includes(op))Object.assign(o,{W:plan.W,H:plan.H,ops:plan.ops,image:plan.image,png:id('card').toDataURL(),template:JSON.stringify(t,(k,v)=>k==='jobCleared'?undefined:v),side:'下方',gap:num(t.gap??8,0,500),family:t.family})
+ send('host',o)}
+function imported(data,read=false){try{let v=JSON.parse(data);if(!Array.isArray(v.fields)||typeof v.company!=='string'||!v.fields.every(f=>typeof f.k==='string'&&typeof f.v==='string')||typeof v.notice!=='string')throw 0
+ let o=Object.assign(preset(),v);if(!/^data:image\/png;base64,/.test(o.logo))o.logo=''
+ for(let key of ['width','fs','rh','headSize','lw','col'])o[key]=num(o[key],+id(key).min,+id(key).max)
+ if(read){use(cfg.name,o);note('已从文档读取，未添加模板');return}
+ let k='导入模板 '+new Date().toLocaleTimeString();cfg.templates[k]=settingsOnly(o);use(k)}catch{note('无法识别模板')}}
+// Coordinates are in modules, with a four-module quiet zone on every side.
+function qrPaths(bits,wechat){
+ var n=Math.sqrt(bits.length),w=n+8,out=[],layer,half=w/2;
+ function color(black){layer=[];out.push([black,layer])}
+ function arc(p,x,y,rx,ry,a,b,k){
+  for(var j=0;j<=k;j++){var t=a+(b-a)*j/k;p.push([x+rx*Math.cos(t),y+ry*Math.sin(t)])}
+ }
+ function rect(x,y,a,b,r){
+  if(!r){layer.push([[x,y],[x+a,y],[x+a,y+b],[x,y+b]]);return}
+  var p=[],k=r<.2?1:r<.7?4:7;
+  for(var z=0;z<4;z++)arc(p,x+(z===0||z===3?r:a-r),y+(z<2?r:b-r),r,r,(z-2)*Math.PI/2,(z-1)*Math.PI/2,k);
+  layer.push(p)
+ }
+ function eye(x,y){
+  rect(x,y,7,7,.64);var p=layer.pop();rect(x+1,y+1,5,5,.37);layer[layer.length-1].reverse();layer.push(p);
+  rect(x+2,y+2,3,3,.32)
+ }
+ color(false);rect(0,0,w,w,0);color(true);
+ var bs=Math.min(n*.244,n<33?5:9),gap=Math.ceil(bs/2)+.5;
+ for(var y=0;y<n;y++)for(var x=0;x<n;x++){
+  if(bits.charAt(y*n+x)!=='1')continue;
+  if(wechat){
+   if((y<7&&(x<7||x>=n-7))||(x<7&&y>=n-7))continue;
+   if(Math.abs(x+.5-n/2)<gap&&Math.abs(y+.5-n/2)<gap)continue;
+   rect(x+4.10,y+4.10,.8,.8,.115)
+  }else{
+   var start=x;while(x+1<n&&bits.charAt(y*n+x+1)==='1')x++;
+   rect(start+4,y+4,x-start+1,1,0)
+  }
+ }
+ if(wechat){
+  eye(4,4);eye(n-3,4);eye(4,n-3);
+  var s=bs/9;
+  rect(half-bs/2,half-bs/2,bs,bs,1.15*s);
+  function bubble(dx,dy,rx,ry,side){
+   var p=[],cx=half+dx*s,cy=half+dy*s;
+   arc(p,cx,cy,rx*s,ry*s,0,.30,3);
+   if(side>0){p.push([cx+rx*s*.81,cy+ry*s*.65],[cx+rx*s*.88,cy+ry*s*1.1])}
+   arc(p,cx,cy,rx*s,ry*s,side>0?.99:.35,side<0?2.16:2.80,16);
+   if(side<0)p.push([cx-rx*s*.88,cy+ry*s*1.12],[cx-rx*s*.81,cy+ry*s*.65]);
+   arc(p,cx,cy,rx*s,ry*s,2.85,6.265,22);layer.push(p)
+  }
+  function dots(dx,dy,r){for(var a=-1;a<=1;a+=2){var p=[];arc(p,half+(dx+a*r*3.1)*s,half+dy*s,r*s,r*s,0,6.15,16);layer.push(p)}}
+  color(false);bubble(-.92,-.67,2.18,1.82,-1);
+  color(true);dots(-.92,-1.18,.215);bubble(1.13,.8,2.08,1.77,1);
+  color(false);bubble(1.13,.8,1.88,1.57,1);
+  color(true);dots(1.13,.45,.19)
+ }
+ return out
+}
+let matrix='',qrSerial=0,qrVerified='',qrSource='',qrOriginal=false
+function resetQR(keep=false){
+ matrix='';qrVerified='';qrSerial++;id('qrCanvas').hidden=true;if(!keep)id('qtext').value=''
+ id('qinfo').textContent='请识别图片，或按内容生成新码。'
+}
+function qrPending(){resetQR(true);id('qinfo').textContent='正在识别并回扫核对…'}
+id('qtext').oninput=()=>{send('qrCancel');resetQR(true)}
+id('qmake').onclick=()=>{if(!id('qtext').value.trim())return note('请先填写内容');send('qrMake',{text:id('qtext').value,wechat:id('qstyle').value==='wx'})}
+function showQR(result){
+ if(page!==20)return
+ resetQR(true)
+ if(!result.bits){id('qinfo').textContent=result.error;return}
+ matrix=result.bits;qrOriginal=result.original;qrSource=result.text;id('qtext').value=result.text
+ if(result.original&&result.wechat)id('qstyle').value='wx'
+ drawQR()
+}
+function qrSVG(size){
+ let n=Math.sqrt(matrix.length)+8,wx=id('qstyle').value==='wx'
+ let paths=qrPaths(matrix,wx).map(([black,parts])=>'<path fill="'+(black?(wx?'#302b2b':'black'):'white')+'" fill-rule="evenodd" d="'+parts.map(p=>'M'+p.map(a=>a.map(v=>+v.toFixed(4)).join(' ')).join('L')+'Z').join('')+'"/>').join('')
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'mm" height="'+size+'mm" viewBox="0 0 '+n+' '+n+'">'+paths+'</svg>'
+}
+function drawQR(){
+ if(!matrix)return
+ const ticket=++qrSerial,n=Math.sqrt(matrix.length),c=id('qrCanvas'),s=Math.max(9,Math.ceil(1050/(n+8))),g=c.getContext('2d')
+ qrVerified='';id('qinfo').textContent='正在回扫当前样式…'
+ c.width=c.height=(n+8)*s;c.hidden=false
+ g.fillStyle='white';g.fillRect(0,0,c.width,c.height)
+ for(const [black,parts] of qrPaths(matrix,id('qstyle').value==='wx')){
+  g.fillStyle=black?(id('qstyle').value==='wx'?'#302b2b':'black'):'white'
+  g.beginPath()
+  for(let p of parts){g.moveTo(p[0][0]*s,p[0][1]*s);for(let i=1;i<p.length;i++)g.lineTo(p[i][0]*s,p[i][1]*s);g.closePath()}
+  g.fill('evenodd')
+ }
+ send('verifyQR',{ticket,png:c.toDataURL(),text:qrSource})
+}
+function verifiedQR(ticket,ok){
+ if(ticket!==qrSerial)return
+ let n=Math.sqrt(matrix.length)
+ if(ok)qrVerified=matrix
+ id('qinfo').textContent=ok?(qrOriginal?'原码内容':'新码')+' · '+n+' × '+n+' · 回扫一致':'当前样式回扫失败，请换标准样式或按内容生成新码。'
+}
+function outQR(kind){
+ if(!matrix||matrix!==qrVerified)return note('请先生成并通过回扫验证')
+ const size=+id('qsize').value
+ if(!(size>=5&&size<=500))return note('请输入 5 至 500 mm 的边长')
+ const png=id('qrCanvas').toDataURL(),vector=id('qformat').value==='svg',wechat=id('qstyle').value==='wx'
+ if(kind==='place')return send('host',{action:'qr',bits:matrix,size,targetHost:host,png,vector,wechat,svg:vector&&host===3?qrSVG(size):''})
+ send('qrOut',{kind,png,size,svg:kind==='svg'?qrSVG(size):''})
+}
+function spot(kind,preview=false){if(host!==3)return note('请切换到 Photoshop');id('coverage').textContent='正在从可见图层读取透明度…';send('spot',{kind,preview,black:cfg.black,grow:kind==="oil"?cfg.oilGrow:cfg.grow})}
+function receive(key,url,name,w,h){
+ let img=new Image;img.onload=()=>{
+ if(key==='logo')return setLogo(url)
+ if(key==='mask'){id('emptyMask').hidden=true;let c=id('mask');c.hidden=false;c.style.width='100%';c.style.height='100%';c.style.objectFit='contain';c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);c.dataset.ready='1';id('coverage').textContent=name;return}
+ let i=+key;pics[i]={img,name,w,h};let c=id('pic'+i);c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);id('label'+i).textContent=name;resetDiff();if(pics[0]&&pics[1])compare()
+ };img.onerror=()=>note('无法读取图像');img.src=url}
+let pics=[],result=null,scale=1,current=-1,flash=false
+for(let i of [0,1]){let v=document.createElement('div'),c=canvas(155,72),s=document.createElement('small'),r=document.createElement('div');s.id='label'+i;s.textContent=i?'新稿':'旧稿';c.id='pic'+i;c.onclick=()=>pick(String(i));r.className='row';r.append(button(i?'选新稿':'选旧稿',c.onclick),button('粘贴',()=>pick(String(i),true)));v.append(c,s,r,button('读取当前画面',()=>send('active',{to:String(i)})));id('choose').append(v)}
+function resetDiff(){result=null;scale=1;current=-1;id('diff').width=1;id('stats').textContent='选择两份稿件或粘贴选区。'}
+function clearPics(){resetDiff();pics=[];for(let i of [0,1]){id('pic'+i).width=155;id('label'+i).textContent=i?'新稿':'旧稿'}}
+function raster(img,w,h,x=0,y=0){let c=canvas(w,h),g=c.getContext('2d');g.drawImage(img,x,y);return {c,d:g.getImageData(0,0,w,h).data}}
+function compare(){
+ if(!pics[0]||!pics[1])return note('请先读取新旧两份稿件')
+ let [a,b]=pics,w=Math.max(a.img.width,b.img.width),h=Math.max(a.img.height,b.img.height),A=raster(a.img,w,h),B=raster(b.img,w,h),dx=0,dy=0
+ function score(x,y){let n=0;for(let j=1;j<h;j+=Math.max(1,Math.floor(h/110)))for(let i=1;i<w;i+=Math.max(1,Math.floor(w/110))){let u=4*(j*w+i),v=(j-y)*w+i-x,ok=i>=x&&i-x<w&&j>=y&&j-y<h;for(let k=0;k<4;k++)n+=Math.abs(A.d[u+k]-(ok?B.d[v*4+k]:0))}return n}
+ if(id('align').checked){let best=score(0,0);for(let step=2**Math.max(0,Math.floor(Math.log2(Math.max(w,h)/32)));step>=1;step/=2){let X=dx,Y=dy;for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){let x=X+i*step,y=Y+j*step,s=score(x,y);if(s<best){best=s;dx=x;dy=y}}}}
+ if(dx||dy){w+=Math.abs(dx);h+=Math.abs(dy);A=raster(a.img,w,h,Math.max(-dx,0),Math.max(-dy,0));B=raster(b.img,w,h,Math.max(dx,0),Math.max(dy,0))}
+ let D=canvas(w,h),g=D.getContext('2d'),p=g.createImageData(w,h),threshold=100-id('sense').value,n=0,tile=Math.max(6,Math.round(Math.max(w,h)/120)),cols=Math.ceil(w/tile),rows=Math.ceil(h/tile),grid=new Uint8Array(cols*rows)
+ for(let i=0;i<w*h;i++){let j=4*i;if(Math.max(Math.abs(A.d[j]-B.d[j]),Math.abs(A.d[j+1]-B.d[j+1]),Math.abs(A.d[j+2]-B.d[j+2]),Math.abs(A.d[j+3]-B.d[j+3]))<=threshold)continue
+ n++;grid[Math.floor(i%w/tile)+Math.floor(i/w/tile)*cols]=1;p.data[j]=237;p.data[j+1]=43;p.data[j+2]=57;p.data[j+3]=190}
+ g.putImageData(p,0,0);let boxes=[]
+ grid.forEach((v,i)=>{if(!v)return;let q=[i],l=w,r=0,t=h,b=0;grid[i]=0;while(q.length){let j=q.pop(),x=j%cols,y=Math.floor(j/cols);l=Math.min(x,l);r=Math.max(x,r);t=Math.min(t,y);b=Math.max(b,y);for(let yy=Math.max(0,y-1);yy<=Math.min(rows-1,y+1);yy++)for(let xx=Math.max(0,x-1);xx<=Math.min(cols-1,x+1);xx++){let z=yy*cols+xx;if(grid[z]){grid[z]=0;q.push(z)}}}boxes.push([l*tile,t*tile,(r-l+1)*tile,(b-t+1)*tile])})
+ result={A:A.c,B:B.c,D,w,h,boxes,summary:boxes.length+' 处 · '+n+' 差异像素 · 平移 '+dx+', '+dy+' px · 旧 '+a.w+'×'+a.h+' / 新 '+b.w+'×'+b.h};scale=1;current=-1;drawDiff()}
+function drawDiff(mode=id('view').selectedIndex,c=id('diff')){
+ if(!result)return;let {A,B,D,w,h,boxes,summary}=result
+ c.width=mode===1?w*2:w;c.height=h;let g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,h)
+ if(mode===0){g.drawImage(B,0,0);g.drawImage(D,0,0);boxes.forEach(([x,y,a,b],i)=>{g.lineWidth=Math.max(1,w/700);g.strokeStyle=i===current?'#056bff':'#d32131';g.strokeRect(x+1,y+1,a-2,b-2)})}
+ if(mode===1){g.drawImage(A,0,0);g.drawImage(B,w,0)}
+ if(mode===2)g.drawImage(flash?B:A,0,0)
+ if(mode===3){g.drawImage(A,0,0);g.globalAlpha=id('blend').value/100;g.drawImage(B,0,0)}
+ if(mode===4)g.drawImage(D,0,0)
+ if(c!==id('diff'))return;id('blendRow').hidden=mode!==3;id('stats').textContent=(current>=0?'第 '+(current+1)+' / ':'')+summary;zoom(1)}
+function zoom(x){let c=id('diff'),v=id('viewer');scale=x?num(scale*x,1,30):1;c.style.width=Math.max(1,Math.min(v.clientWidth-15,(v.clientHeight-15)*c.width/c.height))*scale+'px'}
+function nextDiff(d){if(!result?.boxes.length)return;id('view').selectedIndex=0;let a=result.boxes;current=current<0?(d>0?0:a.length-1):(current+d+a.length)%a.length;scale=4;drawDiff();let [x,y,w,h]=a[current],v=id('viewer'),k=id('diff').clientWidth/result.w;v.scrollLeft=(x+w/2)*k-v.clientWidth/2;v.scrollTop=(y+h/2)*k-v.clientHeight/2}
+setInterval(()=>{if(page===17&&result&&id('view').selectedIndex===2){flash=!flash;drawDiff()}},540)
+id('sense').oninput=()=>id('sv').value=id('sense').value
+new ResizeObserver(()=>zoom(1)).observe(id('viewer'))
+function report(){if(!result)return note('请先对比稿件');let c=canvas(1,1);drawDiff(0,c);let r=canvas(1700,920),g=r.getContext('2d');g.fillStyle='white';g.fillRect(0,0,1700,920);g.fillStyle='#17423a';g.font='bold 34px sans-serif';g.fillText('新旧稿件对比   '+day(),38,64);g.font='23px sans-serif';g.fillText(result.summary,38,114,1620);[result.A,result.B,c].forEach((im,i)=>{let s=Math.min(515/im.width,690/im.height);g.fillText(['旧稿 · '+pics[0].name,'新稿 · '+pics[1].name,'差异高亮'][i],38+i*552,174,510);g.drawImage(im,38+552*i,204,im.width*s,im.height*s)});send('pdf',{name:'稿件对比报告',png:r.toDataURL(),width:297,height:161})}
+function marked(x){if(!x)jobTags=[];else if(!jobTags.includes(x))jobTags.push(x)}
+send('ready')
+</script>

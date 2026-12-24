@@ -1,4 +1,4 @@
-// DRAWBAR 2.15 · macOS · Tracking
+// DRAWBAR 2.16 · macOS · Digit measurement
 // CorelDRAW 2025 / macOS · 工具箱脚本运行时
 (function () {
   var doc, layer, range, shapes = [], started = false, temp = null, oldUnit;

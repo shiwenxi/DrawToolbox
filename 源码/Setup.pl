@@ -9,6 +9,7 @@ use XML::Parser;
 use FindBin;
 use Cwd qw(getcwd);
 use Digest::SHA qw(sha256_hex);
+my $year=(!caller && defined $ARGV[2])?$ARGV[2]:'2025';die 'invalid release' unless $year=~/^20[0-9]{2}\z/;
 my $main='bc175625-191c-4b95-9053-756e5eee26fe';
 my $run='bc087895-f778-aa96-4e31-5de9710278c8';
 my $default='3:9';
@@ -60,7 +61,7 @@ sub inspect {
  Start=>sub {
    my ($p,$name,%a)=@_;my $parent=$stack[-1]//'';
    push @stack,$name;
-   if($name eq 'applicationInfo' && $parent eq 'uiConfig' && $a{name} eq 'CorelDRAW' && $a{version} eq '26'){++$app}
+   if($name eq 'applicationInfo' && $parent eq 'uiConfig' && $a{name} eq 'CorelDRAW' && ($year eq '2025' ? $a{version} eq '26' : $a{version}=~/^\d{2}(?:\.\d+)?$/)){++$app}
    if($name eq 'shortcutKeyTables' && $parent eq 'uiConfig'){
      ++$tables;$tablesAt=$p->current_byte;$custom=$a{customized}//'';
    }
@@ -102,7 +103,7 @@ sub inspect {
    }
  }
  })->parse($xml);
- die "not CorelDRAW 26" unless $app && $app==1 && $tables && $tables==1 && $count && $count==1 &&
+ die "unsupported CorelDRAW workspace" unless $app && $app==1 && $tables && $tables==1 && $count && $count==1 &&
    substr($xml,$end,8) eq '</table>' && $custom=~/^(true|false)?$/;
  return ($conflict||@hits>1?2:@hits?1:0,$end,$hits[0],$tablesAt,$custom);
 }
@@ -133,7 +134,7 @@ sub stopped {
 sub known {
  my ($src,$data)=@_;
  return 1 if $data eq readfile("$src/Legacy.js");
- for my $suffix ('',qw(215Triples 215External 215Outer 215 214 213 212 211 29 28 27 26 24 202)){
+ for my $suffix ('',qw(Ground Board Trace Trace429 Trace428 Trace426 Trace421 Trace420 Type Type416 Type414 411 215Triples 215External 215Outer 215 214 213 212 211 29 28 27 26 24 202)){
    my ($a,$b)=split /__TOOL_REQUEST__/,readfile("$src/Engine$suffix.js"),-1;
    next unless defined $b;
    return 1 if index($data,$a)==0 && substr($data,-length($b)) eq $b &&
@@ -147,10 +148,10 @@ sub setup {
  die "mode" unless $mode=~/^(install|repair|restore|probe|bind)$/;
  my $restore=$mode eq 'restore';
  my $base="$home/Library/Application Support";
- my $draw="$base/Corel/CorelDRAW Graphics Suite 2025/Draw";
+ my $draw="$base/Corel/CorelDRAW Graphics Suite $year/Draw";
  my $ws="$draw/Workspace/_default.cdws";
  my $js="$draw/Scripts/绘图工具箱.js";
- my $dir="$base/绘图工具箱/Backups/Setup";
+ my $dir="$base/绘图工具箱/Backups/Setup".($year eq "2025"?"":$year);
  my $state="$dir/active";
  return 11 unless -f $ws;
  return 12 if -l $ws || -l "$draw/Workspace" || -l "$draw/Scripts" || -l $js || -l $dir;

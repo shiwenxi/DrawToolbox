@@ -5,9 +5,9 @@
  numberBox=entry(v,RECT(16,40,218,34),[PREF stringForKey:@"eanValue"]?:@"69",self,@selector(refreshBarcode:));
  numberBox.font=[NSFont monospacedSystemFontOfSize:16 weight:.18];
  checkKey=key(v,RECT(242,40,94,34),@"校验位",nil,self,@selector(fixBarcode:),cell,mint);
- barcodePreview=[[BarcodeView alloc]initWithFrame:RECT(16,84,320,174)];barcodePreview->unit=[PREF doubleForKey:@"eanModule"];
+ barcodePreview=[[BarcodeView alloc]initWithFrame:RECT(16,84,320,134)];barcodePreview->unit=[PREF doubleForKey:@"eanModule"];
  if(!(barcodePreview->unit>=.08&&barcodePreview->unit<=3))barcodePreview->unit=.33;
- tone(barcodePreview,@"191E21",8);[v addSubview:barcodePreview];
+ tone(barcodePreview,@"E1EFE6",8);[v addSubview:barcodePreview];
  barcodeNote=label(v,@"",RECT(16,264,323,20),11,mint,.16);
  fontSearch=entry(v,RECT(16,288,102,29),@"",self,@selector(searchFont:));fontSearch.placeholderString=@"搜索字体";
  NSArray*fonts=[[NSFontManager sharedFontManager]availableFontFamilies];
@@ -38,9 +38,10 @@
  digitBox[3].toolTip=@"首位数字中心距第一根黑条左侧的距离，数值越大越靠左。";
  key(v,RECT(16,561,155,30),@"识别选中条码",nil,self,@selector(scanBarcode:),cell,mint).toolTip=@"识别图片、矢量或数字文字，会替换剪贴板";
  key(v,RECT(179,561,157,30),@"读取条码设置",nil,self,@selector(readBarcode:),cell,white).toolTip=@"支持外部 EAN-13 矢量和图片。读取会使用剪贴板，图片需执行两次脚本。";
- newEAN=key(v,RECT(16,602,155,36),@"插入新条码",nil,self,@selector(placeBarcode:),mint,@"102D25");
+ newEAN=key(v,RECT(16,602,155,36),@"插入新条码",nil,self,@selector(placeBarcode:),mint,@"FFFFFF");
  editEAN=key(v,RECT(179,602,157,36),@"更新选中条码",nil,self,@selector(placeBarcode:),cell,white);
  [self buildEANLocks];[self installEANLayout];[self buildSearch];[self refreshBarcode:nil];
+ for(NSView*child in v.subviews)if(child.frame.origin.y>=260)[child setFrameOrigin:NSMakePoint(child.frame.origin.x,child.frame.origin.y-40)];
 }
 - (void)resetBarcode:(id)sender{
  if(eanLocks){[self message:@"请先解锁固定尺寸再恢复默认值。"];return;}for(int i=0;i<4;i++)digitBox[i].stringValue=@[@"2.75",@"0",@"0.33",@"0"][i];typeLayout=nil;centerEAN=NO;eanAuto=0;barcodePreview->unit=.33;externalEAN=NO;NSArray*d=@[@"24.5",@"22.85",@"3.63",@"2.31",@"1.5",@"2.5"];
@@ -49,14 +50,67 @@
 - (void)fixBarcode:(id)sender{
  if(correctEAN){numberBox.stringValue=correctEAN;[self refreshBarcode:nil];}
 }
+// Keep bars and digit scale intact. Grow only the sides that clip the ink.
+// A locked total can borrow spare space from the opposite, unlocked side.
+- (NSString*)containEAN{
+ double*m=barcodePreview->mm,*d=barcodePreview->digit,u=barcodePreview->unit;
+ double x[6];memcpy(x,m,sizeof x);
+ double runs[15]={0};BOOL measured=typeLayout.length==91;
+ if(measured)for(int i=0;i<15;i++){
+   char hex[7]={0};memcpy(hex,typeLayout.UTF8String+1+6*i,6);
+   runs[i]=(strtol(hex,NULL,16)-8388608)/1000.;
+ }
+ NSFont*f=[NSFont fontWithName:barcodeFont.titleOfSelectedItem size:100]?:[NSFont monospacedSystemFontOfSize:100 weight:0];
+ CTFontRef face=(__bridge CTFontRef)f;
+ UniChar ch=[correctEAN characterAtIndex:0];CGGlyph glyph;
+ double th=measured?runs[2]:d[0],half=th*.36;
+ if(CTFontGetGlyphsForCharacters(face,&ch,&glyph,1)){
+   CGRect b=CTFontGetBoundingRectsForGlyphs(face,kCTFontOrientationHorizontal,&glyph,NULL,1);
+   if(b.size.height>0)half=th*b.size.width/(2*b.size.height);
+ }
+ double depth=d[0]+d[2],lead=measured?-runs[0]:d[3];
+ if(measured)for(int j=0;j<15;j+=5)depth=fmax(depth,runs[j+2]+runs[j+3]);
+ double need[6]={0,0,fmin(2,6*u),0,0,0};
+ if(!centerEAN){
+   need[2]=fmax(need[2],lead>0?lead+half:2*half);
+   need[5]=fmax(0,m[1]+depth-m[0]);
+   if(measured)for(int j=5;j<15;j+=5){
+     need[2]=fmax(need[2],runs[j+1]/2-runs[j]);
+     need[3]=fmax(need[3],runs[j]+runs[j+1]/2-95*u);
+   }
+ }else{
+   need[2]=fmax(need[2],(lead>0?lead:5.5*u)+half-m[3]);
+   need[5]=fmax(0,m[1]+depth-m[0]-m[4]);
+ }
+ for(int i=2;i<=5;i++){
+   if(x[i]+.00001>=need[i])continue;
+   if(eanLocks&(1u<<i))return @"数字超出已锁边距，请先解锁。";
+   double target=ceil((need[i]+.05)*1000)/1000;
+   if(eanLocks&(i<4?64:128)){
+     int other=i^1;double avail=x[other]-need[other];
+     target=fmin(target,x[i]+floor(avail*1000+.0001)/1000);
+     if((eanLocks&(1u<<other))||target+.00001<need[i])return @"白框已锁且空间不足，请解锁总宽或总高。";
+     x[other]-=target-x[i];
+   }
+   if(target>200)return @"数字超出可用白框尺寸。";
+   x[i]=target;
+ }
+ if(memcmp(m,x,sizeof x)){
+   for(int i=2;i<=5;i++)if(x[i]!=m[i])[self eanField:i].stringValue=F(@"%.3f",x[i]);
+   memcpy(m,x,sizeof x);memcpy(layoutEAN,x,sizeof x);
+   layoutEAN[6]=95*u+x[2]+x[3];layoutEAN[7]=x[0]+x[4]+x[5];
+   frameWidth.stringValue=F(@"%g",layoutEAN[6]);frameHeight.stringValue=F(@"%g",layoutEAN[7]);lastSize=-1;
+ }
+ return nil;
+}
 - (void)refreshBarcode:(id)sender{
- if(sender==barcodeFont){typeLayout=nil;[self hideFontList];}
+ if(sender==barcodeFont){[self hideFontList];}
  for(int i=0;i<4;i++)if(sender==digitBox[i])typeLayout=nil;
  if(sender==numberBox){pickTicket++;readingEAN=scanningEAN=NO;}
  NSString*input=[[numberBox.stringValue stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]stringByReplacingOccurrencesOfString:@" " withString:@""];
  correctEAN=eanCode(input);BOOL mismatch=correctEAN&&input.length==13&&!same(input,correctEAN);
  NSString*error=!correctEAN?@"输入 12 位自动补末位，或输入完整的 13 位。":nil;
- paint(checkKey,correctEAN?F(mismatch?@"修正为 %c":input.length==12?@"补全 %c":@"校验通过 %c",correctEAN.UTF8String[12]):@"校验位",cell,mismatch?@"FFC380":mint,12);
+ paint(checkKey,correctEAN?F(mismatch?@"修正为 %c":input.length==12?@"补全 %c":@"校验通过 %c",correctEAN.UTF8String[12]):@"校验位",cell,mismatch?@"A74C0D":mint,12);
  checkKey.enabled=correctEAN!=nil;
  double*d=barcodePreview->digit;
  for(int i=0;i<4;i++){
@@ -75,7 +129,7 @@
  if(layoutError)error=layoutError;
  double*m=barcodePreview->mm,span=95*barcodePreview->unit;
  if(!error&&m[0]<m[1])error=@"长条高度不能小于短条高度。";
- if(!error&&m[2]<fmin(2,6*barcodePreview->unit)-.001)error=@"请增大左边距，避免首位数字超出白底。";
+ if(!error&&!mismatch)error=[self containEAN];
  if(!error&&!centerEAN&&m[0]+m[5]+.00001<m[1]+d[0]+d[2])error=F(@"请把下边距增至 %.2f mm 以上，避免数字被裁。",ceil((m[1]+d[0]+d[2]-m[0])*100)/100);
  if(!error&&d[1]>8*barcodePreview->unit+.00001)error=@"字距过大，请减小或填 0 自动排版。";
  if(!error&&!centerEAN&&d[3]>m[2])error=@"请减小首位偏移或增加左边距。";
@@ -93,7 +147,7 @@
  if(!fontHex(family))error=@"请选择有效的数字字体。";
  barcodePreview.family=family;barcodePreview.digits=error?nil:correctEAN;barcodePreview.needsDisplay=YES;
  if(!error&&mismatch)error=F(@"预览按 %@ 生成，请核对并修正。",correctEAN);
- barcodeNote.textColor=C(error?@"FFC380":mint);
+ barcodeNote.textColor=uiColor(error?@"A74C0D":mint);
  barcodeNote.stringValue=error?:F(@"%@   ·   %.2f × %.2f mm   ·   X %.3f",correctEAN,span+m[2]+m[3],m[0]+m[4]+m[5],barcodePreview->unit);
  newEAN.enabled=!error;editEAN.enabled=!error&&!externalEAN;
  editEAN.toolTip=externalEAN?@"外部原件保留，请插入新条码。":@"读取工具箱生成的条码后更新。";
@@ -125,6 +179,14 @@
        if(self->mode==6&&self->pickTicket==ticket)[self applyEAN:result];
      }];
    }}];return YES;
+ }
+ // After a successful read leave a script that earlier installations also recognize.
+ if([s hasPrefix:@"DB"]||[s hasPrefix:@"EAN13:"]){
+   NSString*read=[readJS(resource(@"Engine")) stringByReplacingOccurrencesOfString:@"__TOOL_REQUEST__" withString:@"CDRBOX1:eanread"];
+   if([readJS(pathJS()) isEqualToString:read]){
+    NSString*compat=[readJS(resource(@"Engine411")) stringByReplacingOccurrencesOfString:@"__TOOL_REQUEST__" withString:@"CDRBOX1:eanread"];
+    [compat writeToFile:pathJS() atomically:YES encoding:4 error:NULL];
+   }
  }
  return [self applyEAN:s];
 }
@@ -162,26 +224,33 @@
  if(!same(eanCode(a[1]),a[1]))return NO;
  double unit=a.count>=10?[a[9] doubleValue]:.33;
  if(!(unit>=.08&&unit<=3)){[self message:@"条宽超出支持范围，未改变设置。"];return YES;}
- NSString*family=fontDecode(a[8]);if(!family&&!ext)return NO;
+ if(!ext&&!fontDecode(a[8]))return NO;
  if(eanLocks){
    double v[8];for(int i=0;i<6;i++)v[i]=[a[i+2] doubleValue];v[6]=95*unit+v[2]+v[3];v[7]=v[0]+v[4]+v[5];
    for(int i=0;i<8;i++)if((eanLocks&(1u<<i))&&fabs(v[i]-layoutEAN[i])>.0005){[self message:@"读取值与已锁尺寸冲突，请解锁后重读。"];return YES;}
  }
- centerEAN=centered;typeLayout=layout;for(int i=0;i<4;i++)digitBox[i].stringValue=ext&&a.count>=15?a[i+11]:!ext&&a.count>=14?a[i+10]:@[@"2.75",@"0",@"0.33",@"0"][i];
- if(!storedPitch&&!(ext&&a.count>=15&&same(a[10],@"IMAGE")))digitBox[1].stringValue=@"0";
+ BOOL measured=ext?a.count>=15:a.count>=14;
+ centerEAN=centered;typeLayout=layout;
+ if(measured){
+   for(int i=0;i<4;i++)digitBox[i].stringValue=a[i+(ext?11:10)];
+   if(!ext&&!storedPitch&&!layout&&!centered)digitBox[1].stringValue=@"0";
+ }
  externalEAN=ext;barcodePreview->unit=unit;
  [panel makeFirstResponder:nil];[self hideFontList];
 
  for(int i=0;i<6;i++)sizesEAN[i].stringValue=F(@"%.3f",[a[i+2] doubleValue]);
- [self installEANLayout];numberBox.stringValue=a[1];if(family&&[fontFamilies containsObject:family])[barcodeFont selectItemWithTitle:family];[self refreshBarcode:nil];
- if(ext){
-   NSString*kind=same(a[10],@"IMAGE")?@"图片估算":same(a[10],@"BOX")?@"矢量实测":@"按选区估算边距";
-   [self message:F(@"%@ · %@ · %@",kind,family&&same(family,barcodeFont.titleOfSelectedItem)?@"已读字体":@"沿用当前字体",a.count>=15?@"已测字形":@"默认字形尺寸")];return YES;
+ [self installEANLayout];numberBox.stringValue=a[1];
+ double oldWidth=layoutEAN[6],oldHeight=layoutEAN[7];[self refreshBarcode:nil];
+ if(!newEAN.enabled)return YES;
+ if(layoutEAN[6]>oldWidth+.0001||layoutEAN[7]>oldHeight+.0001){
+   [self message:@"已自动补足白边，条宽和数字尺寸不变。"];return YES;
  }
- [self message:same(family,[barcodeFont titleOfSelectedItem])?@"已读取，换号后点「更新选中条码」。":@"原字体未安装，已使用当前字体。"];return YES;
+ if(!measured)[self message:@"未测到数字，字高、字距保留面板值，请核对。"];
+ else [self message:F(@"%@ · 字高 %.3f mm · 字距 %@ · 自选字体",ext&&same(a[10],@"IMAGE")?@"图片估算":@"已读取",digitBox[0].doubleValue,digitBox[1].doubleValue>0?F(@"%.3f",digitBox[1].doubleValue):@"自动")];
+ return YES;
 }
 - (void)waitEAN:(NSInteger)t left:(int)n{
- if(t!=pickTicket||mode!=6)return;
+ if(t!=pickTicket||(mode!=6&&mode!=20))return;
  if(scanningEAN?[self loadScan]:[self loadBarcode]){scanningEAN=readingEAN=NO;return;}
  if(n<=0){[self message:@"请选中完整条码。手动运行后再点一次。"];return;}
  after(.12,^{[self waitEAN:t left:n-1];});

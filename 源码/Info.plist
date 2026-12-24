@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.shiwenxi.drawbar.keys</string>
-<key>CFBundleName</key><string>绘图工具箱</string>
-<key>CFBundleDisplayName</key><string>绘图工具箱</string>
-<key>CFBundleShortVersionString</key><string>3.0.7</string>
-<key>CFBundleVersion</key><string>407</string>
+<key>CFBundleIdentifier</key><string>com.shiwenxi.drawbar.v4</string>
+<key>CFBundleName</key><string>绘图工具箱 4</string>
+<key>CFBundleDisplayName</key><string>绘图工具箱 4</string>
+<key>CFBundleShortVersionString</key><string>4.6.13</string>
+<key>CFBundleVersion</key><string>4613</string>
 <key>CFBundleExecutable</key><string>DrawBar</string>
 <key>CFBundleIconFile</key><string>Toolbox</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -13,5 +13,6 @@
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
-<key>NSAccessibilityUsageDescription</key><string>仅在你发起标尺、选色或填色命令时，向前台 CorelDRAW 2025 发送一次组合键。</string>
+<key>NSAccessibilityUsageDescription</key><string>仅在你发起标尺、选色或填色命令时，向前台 CorelDRAW 发送一次组合键。</string>
+<key>NSAppleEventsUsageDescription</key><string>仅在点击工具时向指定的 Illustrator 或 Photoshop 发送绘图命令。</string>
 </dict></plist>

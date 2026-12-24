@@ -7,7 +7,7 @@
      [self refreshRecorder];
      NSString*problem=code==20?F(@"%@ 已被占用，原快捷键未改。",keyName(spec)):
        code==10?@"CDR 尚未完全退出，请退出后重新确认。":
-       code==11?@"请先启动一次 CDR 2025 并完全退出。":
+       code==11?@"请先启动一次 CDR 并完全退出。":
        code==13?@"同名脚本已被修改，未更改快捷键。":
        code==16?@"旧快捷键已被改用，请先核对 CDR 设置。":
        @"未能安全写入，请检查默认工作区和脚本。";
@@ -34,7 +34,7 @@
    case 31:result=F(@"已确认 %@ 绑定，请选中工具箱脚本。",name);break;
    case 32:result=@"已恢复工具箱安装前的脚本和快捷键。";break;
    case 10:result=@"请保存文件并按 ⌘Q 退出 CDR，再点安装或修复。";break;
-   case 11:result=probe?@"启动过 CDR 2025 后，请退出 CDR 并点安装。":@"找不到默认工作区，请先启动并退出 CDR 2025。";break;
+   case 11:result=probe?@"启动过 CDR 后，请退出 CDR 并点安装。":@"找不到默认工作区，请先启动并退出 CDR。";break;
    case 12:result=@"多工作区或路径异常，未改动。请使用手动模式。";break;
    case 13:result=@"同名脚本已自定义，未覆盖。请先核对文件。";break;
    case 14:result=@"没有本安装器可恢复的更改。";break;
@@ -46,7 +46,7 @@
  }
  setupInfo.stringValue=result;setupInfo.toolTip=result;
  [self refreshKey];
- if(mode==3)[self message:readyKey?@"脚本检查器 → 选中「绘图工具箱」。":@"仅操作 CDR 2025 的默认工作区。"];
+ if(mode==3)[self message:readyKey?@"重启 CDR 后选一次绘图工具箱，可关脚本页。":@"仅操作 CDR 的默认工作区。"];
 }
 - (void)pollSetup:(NSString*)action{
  if(setupTask.running){after(.1,^{[self pollSetup:action];});return;}
@@ -58,12 +58,12 @@
  if(busy||setupTask){[self message:@"正在处理，请稍候。"];return;}
  if(!same(action,@"probe")&&[NSRunningApplication runningApplicationsWithBundleIdentifier:cdrID].count){
    if(same(action,@"bind"))[self setupFinished:action code:10];
-   else [self message:@"请先保存文档，按 ⌘Q 完全退出 CorelDRAW 2025。"];return;
+   else [self message:@"请先保存文档，按 ⌘Q 完全退出 CorelDRAW。"];return;
  }
  NSString*path=[[NSBundle mainBundle]pathForResource:@"Setup" ofType:@"pl"];
  setupInfo.stringValue=@"正在核对工作区与快捷键…";
  setupTask=[NSTask new];setupTask.executableURL=[NSURL fileURLWithPath:@"/usr/bin/perl"];
- if(path)setupTask.arguments=@[path,action,applyingKey?:savedKey()];
+ if(path)setupTask.arguments=@[path,action,applyingKey?:savedKey(),cdrYear];
  if(!path||![setupTask launchAndReturnError:NULL]){[self setupFinished:action code:19];return;}
  [self pollSetup:action];
 }

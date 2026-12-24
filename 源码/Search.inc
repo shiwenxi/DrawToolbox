@@ -13,7 +13,8 @@
  }
  if(!count){NSButton*k=fontMatches[count++];k.hidden=NO;k.enabled=NO;paint(k,@"没有匹配字体，请修改搜索词",cell,soft,12);}
  for(int i=count;i<6;i++)fontMatches[i].hidden=YES;
- fontList.frame=RECT(16,320,320,count*30+8);fontList.hidden=NO;
+ fontList.frame=RECT(16,280,320,count*30+8);fontList.hidden=NO;
+ [self layoutTools];
 }
 - (void)chooseFont:(NSButton*)sender{
  [panel makeFirstResponder:nil];[barcodeFont selectItemWithTitle:fontFamilies[sender.tag]];
@@ -21,7 +22,7 @@
 }
 - (void)buildSearch{
  fontList=[[Surface alloc]initWithFrame:RECT(16,320,320,188)];[barcodePage addSubview:fontList];
- tone(fontList,@"13171B",8);fontList.layer.borderWidth=1;fontList.layer.borderColor=C(mint).CGColor;
+ tone(fontList,@"EFF8F2",8);fontList.layer.borderWidth=1;fontList.layer.borderColor=C(mint).CGColor;
  for(int i=0;i<6;i++)fontMatches[i]=key(fontList,RECT(5,4+i*30,310,28),@"",nil,self,@selector(chooseFont:),cell,white);
  [self hideFontList];
 }
@@ -33,6 +34,12 @@
 }
 - (BOOL)loadScan{
  NSPasteboard*p=[NSPasteboard generalPasteboard];if(p.changeCount==eanChange)return NO;
+ if(mode==20){
+  NSData*pic=eanImage(p);
+  if(pic){[self processQR:pic text:nil];return YES;}
+  if([[p stringForType:@"public.utf8-plain-text"] hasPrefix:@"DBSCAN:"]){[self studioNote:@"请选中完整二维码图形"];return YES;}
+  return NO;
+ }
  NSString*text=[p stringForType:@"public.utf8-plain-text"];
  if([text hasPrefix:@"DBSCAN:"]){
    NSString*raw=[text substringFromIndex:7];

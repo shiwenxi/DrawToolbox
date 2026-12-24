@@ -3,15 +3,15 @@
  for(int i=0;i<8;i++){
    BOOL locked=(eanLocks&(1u<<i))!=0;
    NSButton*b=lockEAN[i];b.image=[NSImage imageWithSystemSymbolName:locked?@"lock.fill":@"lock.open" accessibilityDescription:locked?@"解锁":@"锁定"];
-   b.contentTintColor=C(locked?mint:soft);b.toolTip=locked?@"已锁定，点击解锁":@"点击固定此数值";
+   b.contentTintColor=uiColor(locked?mint:soft);b.toolTip=locked?@"已锁定，点击解锁":@"点击固定此数值";
    BOOL automatic=(eanAuto&(1u<<i))||(centerEAN&&i>=2&&i<=5);
-   paint(autoEAN[i],@"A",automatic?mint:cell,automatic?@"102D25":soft,11);
+   paint(autoEAN[i],@"A",automatic?mint:cell,automatic?@"FFFFFF":soft,11);
    autoEAN[i].toolTip=automatic?@"关闭自动，显示当前数值":@"自动计算这一项";
    [self eanField:i].editable=!locked&&!automatic;
-   [self eanField:i].textColor=C(automatic?mint:white);
+   [self eanField:i].textColor=uiColor(automatic?mint:white);
    if(centerEAN&&i>=2&&i<=5)b.toolTip=@"关闭整体居中后可锁定边距";
  }
- paint(centerKey,centerEAN?@"✓ 整体居中":@"整体居中",centerEAN?mint:cell,centerEAN?@"102D25":white,12);
+ paint(centerKey,centerEAN?@"✓ 整体居中":@"整体居中",centerEAN?mint:cell,centerEAN?@"FFFFFF":white,12);
  barcodePreview->centered=centerEAN;
 }
 - (void)toggleCenterEAN:(id)sender{

@@ -1,0 +1,1296 @@
+<!doctype html><html lang=zh><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}body{margin:0;padding:3px 13px 2px;font:12px -apple-system;color:#203b33;background:#f5faf7;font-variant-numeric:tabular-nums}
+header,section,.row{display:flex;align-items:center;gap:5px;margin:5px 0}header{justify-content:space-between;margin:4px 0}b{font-size:14px}label{display:flex;flex-direction:column;gap:3px;flex:1;color:#526a61}input,button,select{border:1px solid #d6e6de;background:white;border-radius:6px;height:26px;font:12px -apple-system;color:inherit;padding:3px 5px;min-width:0}input{width:100%;text-align:center}button{background:#e2f2eb;cursor:pointer;color:#156247;font-weight:550}button:active{opacity:.6}button:disabled{opacity:.45}input[type=checkbox]{width:15px;height:15px;accent-color:#14875f;margin:2px}.main{background:#14875f;color:white;flex:1;height:32px;font-size:14px}article{padding:3px 9px;background:white;border-radius:10px;margin:7px 0}small{color:#617b70;font-size:11px}.row span{flex:1}.row input[type=number]{width:45px}.row button{height:22px;padding:1px 5px}#list{max-height:105px;overflow:auto}canvas{width:100%;height:121px;background:#edf3f0;border-radius:7px}#msg{line-height:18px;margin:5px 0;color:#116348}#counts{line-height:18px}#extra input{width:63px}#extra input[type=checkbox]{width:15px}select{max-width:112px}input:focus{outline:2px solid #55b99b}
+#list{max-height:114px}
+.row,.partHead{display:grid;grid-template-columns:26px minmax(0,1fr) 54px 46px 22px;column-gap:4px;align-items:center;justify-items:center;white-space:nowrap}
+.row span,.partHead span:nth-child(2){justify-self:start}
+.partHead{position:sticky;top:0;background:white;z-index:1;line-height:19px}
+.row{margin:4px 0}.row input{margin:0}.row button{width:21px}
+
+#viewport{height:121px;position:relative;background:#eaf1ee;border-radius:8px;overflow:hidden}
+#map{display:block;width:100%;height:100%}
+#viewport.ready{cursor:zoom-in}
+body:not(.large) #viewport.ready:after{content:"⤢ 放大";position:absolute;top:5px;right:5px;color:#205444;background:#ffffffeb;padding:3px 6px;border-radius:5px;font-size:11px}
+#tools,#legend,#limit{display:none}
+body.large{display:flex;flex-direction:column;height:100vh;overflow:hidden;padding:14px 20px;gap:10px}
+.large>section,.large>header,.large>article,.large>#params{display:none}
+.large #viewport{flex:1;min-height:0;overflow:auto;cursor:default}
+.large #msg{font-size:16px;font-weight:600;margin:0}
+.large #tools,.large #legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.large #tools button{font-size:13px;height:32px;padding:0 11px}
+.large #tools #back{background:#146e5a;color:white;margin-left:auto}
+.large #limit{display:block;font-size:13px;color:#50695e}
+.large #legend{font-size:13px;gap:9px 22px}
+#legend strong{display:inline-block;text-align:center;width:24px;line-height:24px;border-radius:5px;color:white}
+#number{min-width:90px;text-align:center}
+#modeBar,#picks{display:flex;gap:5px;margin:5px 0}
+#modeBar button,#picks button{flex:1}
+#modeBar [aria-pressed=true],#picks [aria-pressed=true]{background:#146e5a;color:white;border-color:#146e5a}
+#picks button{height:auto;line-height:17px;padding:3px 1px}
+#picks:empty,.large #modeBar,.large #adopt{display:none}
+.large #picks{margin:0;max-width:700px}
+.large #picks button{font-size:14px;padding:5px 16px;flex:initial}
+.large #picks br{display:none}
+.large #picks b{margin-left:10px}
+#picks b{font-size:12px}
+body.sizing:not(.large) #viewport{height:103px}
+#modeBar #adopt{flex:0 0 76px}
+:root{--accent:#146e5a;--ink:#203b33;--muted:#526a61;--paper:#fcfffc;--wash:#eff9f3;--cell:#e6f2eb;--edge:#daede3;--line:#b1d0be}
+body{color:var(--ink);background:var(--paper)}
+button,select,input{border-color:var(--edge);color:var(--ink);font-variant-numeric:tabular-nums}
+button{white-space:nowrap;color:var(--ink);background:var(--cell);cursor:pointer}
+button:disabled{cursor:default}
+button:not(:disabled):hover{border-color:var(--accent)}
+small,label,.large #limit{color:var(--muted)}
+#feed,#msg,#viewport.ready:after{color:var(--accent)}
+input:focus,button:focus-visible,select:focus-visible,#viewport:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.main,#modeBar [aria-pressed=true],#picks [aria-pressed=true],#cuts [aria-pressed=true],.large #tools #back{background:var(--accent);border-color:var(--accent);color:white}
+input[type=checkbox]{accent-color:var(--accent)}
+#viewport{background:var(--wash)}
+#margins{display:flex;width:100%;justify-content:space-between;align-items:center;background:var(--wash);padding:2px 8px;font-size:11px}
+#margins:before{content:'▸  四边距';font-weight:600}
+#margins[aria-expanded=true]:before{content:'▾  四边距'}
+.large #margins{display:none}
+#cuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:5px 0}
+#cuts button{padding:4px 1px;height:auto;min-height:28px;line-height:17px}
+#cuts span{display:block;font-size:10px;font-weight:500}
+#cuts .picked{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.large #cuts{margin:0;display:flex;flex-wrap:wrap}
+.large #cuts button{font-size:13px;padding:4px 10px}
+.large #cuts span{font-size:12px;display:inline;margin-left:8px}
+#counts{display:flex;flex-wrap:wrap;gap:2px 10px;min-width:0;line-height:16px}
+#counts span{white-space:nowrap}
+#next{flex:0 0 auto;min-width:108px;white-space:nowrap;padding:0 8px;line-height:24px;height:28px}
+#paging{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;padding:3px 0 8px}
+.large #paging{display:none}
+#picks button{white-space:normal;overflow-wrap:anywhere}
+#picks button b{display:inline-block}
+#legend div{line-height:24px}
+.large #legend{max-height:23vh;overflow:auto}
+.large #viewport{min-height:100px}
+.large{overflow:auto!important}
+.row span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#list{scrollbar-width:thin}
+#presets{min-width:65px;flex:1}
+#modeBar [hidden],#params[hidden]{display:none}
+body:not(.large) #viewport{height:111px}
+body.sizing:not(.large) #viewport{height:95px}
+@media(max-width:330px){body{padding:3px 6px}#cuts button{font-size:11px}#cuts span{white-space:normal}#next{min-width:97px}}
+#cuts .longDetail{font-size:9px;letter-spacing:-.2px}
+#cuts [disabled]{opacity:.65}
+#marginInfo{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#msg{overflow-wrap:anywhere;line-height:17px}
+.large #msg{line-height:22px}
+#paging{padding-bottom:6px}
+#viewport.ready:after{color:var(--ink)!important}
+#legend{overflow-wrap:anywhere}
+#modeBar button,.main{white-space:nowrap}
+#picks{min-width:0}
+#cuts button.picked:not([aria-pressed=true]){background:var(--wash)}
+#list input[type=number]{padding:1px 2px}
+
+@media(max-width:380px){#cuts span{letter-spacing:-.2px}}
+#bandHint{margin-left:auto}
+#bandBar{gap:3px}
+#bandBar label{flex:none;cursor:pointer}
+#list.grouped{max-height:145px}
+#list.grouped .row,#list.grouped .partHead{grid-template-columns:18px minmax(0,1fr) 39px 29px 43px 21px;column-gap:3px}
+#list.grouped input[type=number]{width:38px}
+.grouped .row span{font-size:11px}
+.bandChoice{width:43px;height:23px;padding:0 1px;font-weight:600;border-left:5px solid var(--group)!important}
+#extra .bandChoice{flex:none}
+#extra input[type=number]{min-width:38px}
+#extra{white-space:nowrap}
+@media(min-height:660px){body:not(.large) #viewport{height:max(112px,calc(100vh - 580px))}}
+</style>
+<header><b>智能拼板</b><select id=presets><option>常用规格</option></select><button id=save>保存规格</button><button id=del disabled>删除规格</button></header>
+<div id=modeBar><button id=fixed aria-pressed=true>固定铁皮</button><button id=smart aria-pressed=false>限尺推荐</button><button id=adopt hidden disabled title="将选中尺寸填入固定铁皮，方便保存为常用规格">采用尺寸</button></div>
+<section><label><span id=longLabel>铁皮长 (mm)</span><input id=w type=number min=0 step=any value=1000></label><label><span id=shortLabel>铁皮宽 (mm)</span><input id=h type=number min=0 step=any value=800></label><button id=sheet style="align-self:end">读取选中图形长宽</button></section>
+<button id=margins aria-expanded=false aria-controls=params><span id=marginInfo></span></button>
+<div id=params hidden></div>
+<section>咬口<select id=edge><option>上</option><option>下</option><option>左</option><option>右</option></select><input id=bite type=number value=0 min=0 step=any style="width:62px">mm<small id=feed style="margin-left:auto;font-weight:600"></small></section>
+<div id=cuts><button data-mode=auto>自动推荐</button><button data-mode=roll>滚刀直通</button><button data-mode=two>二次裁切</button><button data-mode=multi>多道裁切</button></div>
+<article><header><b>每套零件</b><button id=add>＋ 读取选中对象</button><button id=clear>清空</button></header>
+<section id=bandBar><input type=checkbox id=bands><label for=bands>按底色分区</label><small id=bandHint></small></section>
+<div id=list></div>
+<section><input type=checkbox id=fill checked><label for=fill style="flex:none;cursor:pointer">自动补满</label><input type=checkbox id=use><label for=use style="flex:none;cursor:pointer" title="优先放指定补件，再补主件">指定补件</label><button id=pick style="margin-left:auto">读取补件</button></section>
+<section id=extra><input type=number id=ew placeholder=宽>×<input type=number id=eh placeholder=高><input type=checkbox id=turn>可转 90°<small id=source>尺寸框</small></section></article>
+<section><button class=main id=calc>计算拼板</button><button class=main id=make disabled>生成拼板</button></section>
+<div id=tools><button id=prev>← 上一方案</button><b id=number></b><button id=forward>下一方案 →</button><button id=minus>−</button><button id=fit>适应窗口</button><button id=plus>＋</button><button id=back>返回拼板</button></div>
+<div id=picks></div><div id=msg>同一文件中逐个选取，多个图形请先群组。</div>
+<div id=limit></div>
+<div id=viewport tabindex=0 aria-label="放大拼板预览"><svg id=map xmlns="http://www.w3.org/2000/svg"></svg></div><div id=legend></div>
+<div id=paging><small id=counts>外接矩形 · 直切排布 · 橙色为补件</small><button id=next disabled>换方案</button></div>
+<script>// Guillotine layouts in integer micrometres. Each cut leaves two disjoint stock rectangles.
+function initialSolve(s,parts,extra){
+ if(hasBands(s,parts,extra))return bandLayouts(s,parts,extra,false)
+ if(s.straight===false)return multiPass(s,parts,extra)
+ if(s.edge)return roller(s,parts,extra)
+ return freeCut(s,parts,extra)
+}
+function freeCut(s,parts,extra){
+ const {w,h,l,t,r,b,g,v,target}=s,W=w-l-r,H=h-t-b
+ if(W<=0||H<=0||!parts.length)throw Error('请检查可用板面和每套零件')
+ const area=parts.reduce((a,p)=>a+p.w*p.h*p.n,0),upper=Math.floor(W*H/area)
+ if(!upper)return []
+ if(Math.min(upper,target||upper)>4000)throw Error('单板超过 4000 套，请检查铁皮和零件尺寸')
+ const sort=(p,k)=>[p.w*p.h,p.w,p.h,Math.max(p.w,p.h)][k]
+ let orders=[],seen=new Set()
+ for(let k=0;k<4;k++){
+  let ids=parts.map((_,i)=>i).sort((a,b)=>sort(parts[b],k)-sort(parts[a],k))
+  for(let i=0;i<Math.min(ids.length,5);i++){
+   let a=ids.slice(i).concat(ids.slice(0,i))
+   if(!seen.has(a.join())){seen.add(a.join());orders.push(a)}
+  }
+ }
+ function attempt(n,order,style,free=[[l,t,W+g,H+v]],blocks=[]){
+  let bonus=0
+  function put(p,id,left,rot=-1){
+   while(left>0){
+    let best=null
+    for(let i=0;i<free.length;i++){
+     let [x,y,A,B]=free[i]
+     for(let z=0;z<=(p.rot?1:0);z++){
+      if(!s.mixed&&rot>=0&&z!==rot)continue
+      let a=(z?p.h:p.w)+g,d=(z?p.w:p.h)+v,C=Math.floor(A/a),R=Math.floor(B/d)
+      if(!C||!R)continue
+      let col=style&1?Math.ceil(Math.min(left,C*R)/R):Math.min(C,left)
+      let row=Math.min(R,Math.floor(left/col))
+      if(style&1){row=Math.min(R,left);col=Math.min(C,Math.floor(left/row))}
+      let count=row*col,score=Math.min(left,C*R)*1e6+count*100+(style&4?z:1-z)*1e4+count*a*d/(A*B)
+      if(!best||score>best.score)best={i,x,y,A,B,a,d,z,col,row,count,score}
+     }
+    }
+    if(!best)return false
+    let {i,x,y,A,B,a,d,z,col,row,count}=best
+    rot=z;free.splice(i,1)
+    let u=col*a,q=row*d
+    function add(x,y,w,h){if(w>g&&h>v)free.push([x,y,w,h])}
+    let vertical=style&2
+    add(x+u,y,A-u,vertical?B:q);add(x,y+q,vertical?u:A,B-q)
+    blocks.push([id,x,y,col,row,z])
+    if(id===parts.length)bonus+=count
+    left-=count
+   }
+   return true
+  }
+  for(let i of order)if(!put(parts[i],i,parts[i].n*n))return null
+  if(extra)put(extra,parts.length,Infinity)
+  let counts=parts.map(p=>p.n*n),added=[],used=n*area+(extra?extra.w*extra.h*bonus:0)
+  if(s.fill!==false&&s.straight===false){
+   let ids=parts.map((_,i)=>i).sort((i,j)=>sort(parts[j],0)-sort(parts[i],0))
+   for(let id of ids){
+    let p=parts[id],start=blocks.length
+    put(p,id,Infinity,blocks.find(b=>b[0]===id)[5])
+    for(let i=start;i<blocks.length;i++){
+     added.push(i);let q=blocks[i][3]*blocks[i][4]
+     counts[id]+=q;used+=p.w*p.h*q
+    }
+   }
+  }
+  return {n,bonus,blocks,used,counts,added,surplus:counts.map((q,i)=>q-n*parts[i].n)}
+ }
+ // Explore other grid widths and split directions before giving up a complete set.
+ // All residual rectangles come from edge-to-edge cuts. Mixed rotations require per-item permission.
+ function search(n,accept,limit){
+  let left=parts.map(p=>p.n*n),rotation=parts.map(()=>-1),stack=[],hits=0
+  const A=W+g,B=H+v,needed=parts.reduce((u,p,i)=>u+left[i]*(p.w+g)*(p.h+v),0)
+  if(needed>A*B)return
+  function visit(free,remaining){
+   if(--limit<0||hits>=32||stack.length>18)return
+   if(!remaining){
+    for(let style=0;style<(extra?8:1);style++)accept(attempt(n,[],style,free.slice(),stack.slice()))
+    hits++;return
+   }
+   let candidates=[],usable=0,capacity=parts.map(()=>[0,0])
+   for(let k=0;k<free.length;k++){
+    let [x,y,U,V]=free[k],fits=false
+    for(let id=0;id<parts.length;id++){
+     if(!left[id])continue
+     let p=parts[id]
+     for(let z=0;z<=(p.rot&&p.w!==p.h?1:0);z++){
+      if(!s.mixed&&rotation[id]>=0&&z!==rotation[id])continue
+      let w=(z?p.h:p.w)+g,h=(z?p.w:p.h)+v,C=Math.floor(U/w),R=Math.floor(V/h)
+      if(!C||!R)continue
+      fits=true;capacity[id][z]+=C*R
+      let need=left[id],cols=Math.min(C,need),rows=Math.min(R,need)
+      let choices=new Set([cols,Math.ceil(need/rows),Math.floor(need/rows),1])
+      if(cols<=32)for(let c=2;c<cols;c++)choices.add(c)
+      else for(let r=1;r<=Math.min(32,rows);r++)choices.add(Math.floor(need/r))
+      for(let c of choices){
+       if(c<1||c>cols)continue
+       let r=Math.min(R,Math.floor(need/c)),count=c*r
+       if(!count)continue
+       let u=c*w,v=r*h
+       let score=(count===need?5:0)+(u===U?2:0)+(v===V?2:0)+count/need+u*v/(U*V)
+       candidates.push({k,id,x,y,U,V,u,v,c,r,z,count,score})
+      }
+     }
+    }
+    if(fits)usable+=U*V
+   }
+   if(usable<remaining||left.some((q,i)=>q>(s.mixed?capacity[i][0]+capacity[i][1]:Math.max(...capacity[i]))))return
+   candidates.sort((a,b)=>b.score-a.score)
+   for(let {k,id,x,y,U,V,u,v,c,r,z,count} of candidates){
+    let was=rotation[id];rotation[id]=z;left[id]-=count;stack.push([id,x,y,c,r,z])
+    for(let cut=0;cut<(u<U&&v<V?2:1);cut++){
+     let pool=free.slice();pool.splice(k,1)
+     if(U>u)pool.push([x+u,y,U-u,cut?V:v])
+     if(V>v)pool.push([x,y+v,cut?u:U,V-v])
+     visit(pool,remaining-u*v)
+     if(limit<=0||hits>=32)return
+    }
+    stack.pop();left[id]+=count;rotation[id]=was
+   }
+  }
+  visit([[l,t,A,B]],needed)
+ }
+ function find(n){
+  let keys=new Map()
+  function accept(a){
+   if(!a)return
+   // Adjacent blocks with the same item and orientation may describe the same layout.
+   const corners=new Map()
+   for(let [id,x,y,c,r,z] of a.blocks){
+    let p=parts[id]||extra,X=x+c*((z?p.h:p.w)+g),Y=y+r*((z?p.w:p.h)+v)
+    function mark(u,v,d){let k=id+'.'+z+'.'+u+'.'+v;corners.set(k,(corners.get(k)||0)+d)}
+    mark(x,y,1);mark(X,Y,1);mark(x,Y,-1);mark(X,y,-1)
+   }
+   let key=[...corners].filter(pair=>pair[1]).sort().join(':')
+   if(!keys.has(key)||keys.get(key).blocks.length>a.blocks.length)keys.set(key,a)
+  }
+  for(let order of orders)for(let style=0;style<8;style++)accept(attempt(n,order,style))
+  if(extra||keys.size<4)search(n,accept,keys.size?450:1800)
+  let choices=[...keys.values()]
+  return choices.sort((a,b)=>b.bonus-a.bonus||b.used-a.used||a.blocks.length-b.blocks.length).slice(0,12)
+ }
+ let high=Math.min(upper,target||upper,...parts.map(p=>Math.floor(Math.max(Math.floor((W+g)/(p.w+g))*Math.floor((H+v)/(p.h+v)),p.rot?Math.floor((W+g)/(p.h+g))*Math.floor((H+v)/(p.w+v)):0)/p.n))),low=1,result=[]
+ for(let j=0;j<12&&high>=low;j++,high--){let list=find(high);if(list.length)return list}
+ while(low<=high){let mid=Math.floor((low+high)/2),list=find(mid)
+  if(list.length){low=mid+1;result=list}else high=mid-1
+ }
+ return result
+}
+// Project every part onto the axis across the feed. Two projected intervals
+// may coincide or be disjoint. Any other overlap means a knife hits artwork.
+function knifeLines(s,items,blocks){
+ const vertical=s.edge==='下'||s.edge==='上', spans=[]
+ for(let [i,x,y,n,m,z] of blocks){
+  let p=items[i],w=z?p.h:p.w,h=z?p.w:p.h
+  if(x<s.l||y<s.t||x+n*w>s.w-s.r||y+m*h>s.h-s.b)throw Error('零件超出可用板面')
+  let a=vertical?x:y,d=vertical?w:h,count=vertical?n:m
+  spans.push([a,a+d*count,d])
+ }
+ spans.sort((a,b)=>a[0]-b[0])
+ let end=-1,step=0,base=0
+ for(let [a,b,d] of spans){
+  if(a>=end){base=a;step=d}
+  else if(d!==step||(a-base)%step)throw Error('滚刀线穿过零件，请重新计算')
+  end=Math.max(end,b)
+ }
+ return spans
+}
+function roller(s,parts,extra,collect){
+ const vertical=s.edge==='下'||s.edge==='上',reverse=s.edge==='下'||s.edge==='右'
+ const width=s.w-s.l-s.r,height=s.h-s.t-s.b,across=vertical?width:height,along=vertical?height:width
+ if(width<=0||height<=0||!parts.length)throw Error('请检查可用板面和每套零件')
+ const area=parts.reduce((a,p)=>a+p.w*p.h*p.n,0),upper=Math.min(s.target||Infinity,Math.floor(width*height/area))
+ if(upper>4000)throw Error('单板超过 4000 套，请检查尺寸')
+ const items=extra?[...parts,extra]:parts
+ function dims(p,id,z){
+  let w=z?p.h:p.w,h=z?p.w:p.h
+  let d=vertical?w:h,len=vertical?h:w
+  return {id,z,d,len,cap:Math.floor(along/len)}
+ }
+ function options(p,id){
+  return (p.rot&&p.w!==p.h?[0,1]:[0]).map(z=>dims(p,id,z)).filter(o=>o.cap&&o.d<=across)
+ }
+ let sets=[[]]
+ parts.forEach((p,id)=>{sets=sets.flatMap(a=>options(p,id).map(o=>[...a,o]))})
+ const bonuses=extra?options(extra,parts.length):[]
+ let best=0,results=new Map()
+ // A run represents adjacent strips of equal width with identical contents.
+ function pack(order,n){
+  let runs=[],used=0
+  for(let o of order){
+   let qty=parts[o.id].n*n
+   for(let i=0;i<runs.length&&qty;i++){
+    let r=runs[i]
+    if(r.d!==o.d)continue
+    let cap=Math.floor((along-r.end)/o.len)
+    if(!cap)continue
+    let lanes=Math.min(Math.floor(qty/cap),r.count),one=lanes<r.count?qty%cap:0
+    let replace=[]
+    function append(count,q){
+     if(count)replace.push({d:r.d,count,end:r.end+q*o.len,seq:q?[...r.seq,[o,r.end,q]]:r.seq})
+    }
+    append(lanes,cap);append(one?1:0,one);append(r.count-lanes-(one?1:0),0)
+    runs.splice(i,1,...replace);i+=replace.length-1;qty-=lanes*cap+one
+   }
+   if(!qty)continue
+   used+=Math.ceil(qty/o.cap)*o.d
+   if(used>across)return null
+   function create(count,q){if(count)runs.push({d:o.d,count,end:q*o.len,seq:[[o,0,q]]})}
+   create(Math.floor(qty/o.cap),o.cap);create(qty%o.cap?1:0,qty%o.cap)
+  }
+  return {runs,used}
+ }
+ // Search equal-width pieces along an existing lane, then whole lanes across
+ // the unused edge. Keep sizes in micrometres and respect the chosen rotation.
+ function mix(room,candidates){
+  let opts=candidates.filter(c=>c.size<=room).sort((a,b)=>b.value/b.size-a.value/a.size||b.size-a.size)
+  let best=0,answer=[],path=[],budget=2500
+  function visit(i,left,score){
+   if(score>best){best=score;answer=path.slice()}
+   if(i===opts.length||--budget<0||score+left*opts[i].value/opts[i].size<=best)return
+   let o=opts[i],max=Math.floor(left/o.size)
+   for(let q=max;q>=0&&budget>0;q--){
+    if(q)path.push([o,q])
+    visit(i+1,left-o.size*q,score+o.value*q)
+    if(q)path.pop()
+    if(i===opts.length-1||score+left*opts[i].value/opts[i].size<=best)break
+   }
+  }
+  visit(0,room,0)
+  return answer
+ }
+ function record(layout,n,bonus,flip,order){
+  let blocks=[],offset=0,num=0,counts=parts.map(()=>0),added=[],used=0
+  const fill=s.fill!==false
+  function put(o,start,count,lanes,more=false){
+   if(!count||!lanes)return
+   let pos=reverse?along-start-count*o.len:start
+   if(more)added.push(blocks.length)
+   blocks.push(vertical?[o.id,s.l+offset,s.t+pos,lanes,count,o.z]:[o.id,s.l+pos,s.t+offset,count,lanes,o.z])
+   if(o===bonus)num+=count*lanes
+   else counts[o.id]+=count*lanes
+   used+=count*lanes*o.d*o.len
+  }
+  function fit(d,room,preferred){
+   let candidates=order.filter(o=>o.d===d).map(o=>({o,size:o.len,value:o.len}))
+   candidates.sort((a,b)=>(b.o===preferred)-(a.o===preferred))
+   return mix(room,candidates)
+  }
+  function topOff(d,end,lanes,last){
+   if(bonus&&bonus.d===d){
+    let q=Math.floor((along-end)/bonus.len)
+    put(bonus,end,q,lanes);end+=q*bonus.len
+   }
+   if(fill&&end<along)for(let [{o},q] of fit(d,along-end,last)){
+    put(o,end,q,lanes,true);end+=q*o.len
+   }
+   offset+=lanes*d
+  }
+  for(let r of flip?[...layout.runs].reverse():layout.runs){
+   for(let [o,pos,q] of r.seq)put(o,pos,q,r.count)
+   topOff(r.d,r.end,r.count,r.seq[r.seq.length-1][0])
+  }
+  if(bonus&&bonus.d<=across-offset)topOff(bonus.d,0,Math.floor((across-offset)/bonus.d))
+  if(fill&&offset<across){
+   let widths=[...new Set(order.map(o=>o.d))].filter(d=>d<=across-offset)
+   let lanes=widths.map(d=>{
+    let seq=fit(d,along)
+    return {size:d,value:d*seq.reduce((u,[c,q])=>u+c.size*q,0),seq}
+   })
+   for(let [lane,c] of mix(across-offset,lanes)){
+    let start=0
+    for(let [{o},q] of lane.seq){put(o,start,q,c,true);start+=o.len*q}
+    offset+=c*lane.size
+   }
+  }
+  let key=JSON.stringify(blocks)
+  let surplus=counts.map((qty,i)=>qty-n*parts[i].n)
+  if(!results.has(key))results.set(key,{n,blocks,bonus:num,used,counts,surplus,added})
+ }
+ for(let set of sets){
+  let sorted=[...set].sort((a,b)=>b.len-a.len),orders=[set]
+  if(set.some((o,i)=>set.slice(i+1).some(p=>p.d===o.d&&p.len!==o.len))){
+   orders.push(sorted,[...sorted].reverse())
+  }
+  for(let order of orders){
+   if(collect){
+    // Width never needs to exceed the occupied lanes. Trim trailing empty stock.
+    let max=Math.min(upper,...order.map(o=>Math.floor(Math.floor(across/o.d)*o.cap/parts[o.id].n)))
+    for(let n=1;n<=max;n++){
+     let layout=pack(order,n)
+     if(!layout)break
+     collect(n,layout.used,Math.max(...layout.runs.map(r=>r.end)))
+    }
+    continue
+   }
+   let lo=Math.max(1,best),hi=upper,chosen=null
+   while(lo<=hi){
+    let mid=Math.floor((lo+hi)/2),layout=pack(order,mid)
+    if(layout){chosen=layout;lo=mid+1}else hi=mid-1
+   }
+   if(!chosen)continue
+   if(hi>best){results.clear();best=hi}
+   for(let b of bonuses.length?bonuses:[null])for(let flip of [false,true])record(chosen,hi,b,flip,order)
+  }
+ }
+ // Allocate whole strips in either allowed orientation for a given item.
+ // Minimize width consumed across the feed, then minimize changes of direction.
+ if(s.two&&sets.length){
+  const variants=parts.map(options),all=variants.flat()
+  function mixed(n){
+   let used=0,runs=[]
+   for(let id=0;id<parts.length;id++){
+    let need=parts[id].n*n,[a,b]=variants[id],pick=null
+    if(b&&b.cap>a.cap)[a,b]=[b,a]
+    let max=Math.min(Math.ceil(need/a.cap),Math.floor((across-used)/a.d))
+    for(let u=max;u>=0;u--){
+     let rest=Math.max(0,need-u*a.cap)
+     if(rest&&!b)break
+     let v=rest?Math.ceil(rest/b.cap):0,span=u*a.d+(v?b.d*v:0)
+     if(span<=across-used&&(!pick||span<pick.span||span===pick.span&&(!u||!v)))pick={span,rest}
+    }
+    if(!pick)return null
+    used+=pick.span
+    function add(o,q){
+     if(!q)return
+     let full=Math.floor(q/o.cap),tail=q%o.cap
+     if(full)runs.push({d:o.d,count:full,end:o.cap*o.len,seq:[[o,0,o.cap]]})
+     if(tail)runs.push({d:o.d,count:1,end:tail*o.len,seq:[[o,0,tail]]})
+    }
+    add(a,need-pick.rest);add(b,pick.rest)
+   }
+   return {runs,used}
+  }
+  if(collect){
+   for(let n=1;n<=upper;n++){
+    let layout=mixed(n)
+    if(!layout)break
+    collect(n,layout.used,Math.max(...layout.runs.map(r=>r.end)))
+   }
+  }else{
+   let lo=Math.max(1,best),hi=upper,layout
+   while(lo<=hi){
+    let n=Math.floor((lo+hi)/2),trial=mixed(n)
+    if(trial){layout=trial;lo=n+1}else hi=n-1
+   }
+   if(layout){
+    if(hi>best){results.clear();best=hi}
+    const layouts=[layout]
+    // Split an outer run into two flanks as an alternative, never a requirement.
+    for(let r of layout.runs){
+     if(r.count<2||layout.runs.length<2)continue
+     let left=Math.floor(r.count/2)
+     layouts.push({used:layout.used,runs:[{...r,count:left},...layout.runs.filter(t=>t!==r),{...r,count:r.count-left}]})
+    }
+    for(let v of layouts)for(let b of bonuses.length?bonuses:[null])
+     for(let flip of [false,true])record(v,hi,b,flip,all)
+   }
+  }
+ }
+ let out=[...results.values()].sort((a,b)=>b.bonus-a.bonus||b.used-a.used||a.blocks.length-b.blocks.length).slice(0,12)
+ for(let plan of out)knifeLines(s,items,plan.blocks)
+ return out
+}
+function wire(s,items,plan){
+ if(s.bands)checkBands(s,items,plan.blocks)
+ if(s.edge&&s.straight!==false)knifeLines(s,items,plan.blocks)
+ const enc=a=>a.map(n=>n.toString(36)).join('.')
+ return ['CDRBOX1','board','make',s.doc,enc([s.w,s.h,s.g,s.v]),items.map(p=>[p.id,...[p.w,p.h].map(n=>n.toString(36))].join('.')).join('Q'),...plan.blocks.map(enc)].join(':')
+}
+
+// For each orientation, a lane's capacity changes at a piece-length multiple.
+// Also try sums of lengths where equal-width parts can share one lane.
+function initialSheets(limit,parts,extra){
+ if(hasBands(limit,parts,extra))return bandLayouts(limit,parts,extra,true)
+ if(limit.straight===false)return multiSizes(limit,parts,extra)
+ const vertical=['上','下'].includes(limit.edge),W=limit.w-limit.l-limit.r,H=limit.h-limit.t-limit.b
+ const across=vertical?W:H,along=vertical?H:W,area=parts.reduce((a,p)=>a+p.n*p.w*p.h,0)
+ if(!parts.length||W<=0||H<=0||!area)throw Error('请检查尺寸上限、边距和每套零件')
+ const upper=Math.floor(W*H/area)
+ if(!upper)return []
+ if(upper>4000)throw Error('单板超过 4000 套，请检查尺寸')
+ const best=new Map(),edgesX=limit.l+limit.r,edgesY=limit.t+limit.b
+ function keep(n,cross,feed){
+  let w=(vertical?cross:feed)+edgesX,h=(vertical?feed:cross)+edgesY
+  if(w>limit.w||h>limit.h)return
+  let old=best.get(n)
+  if(!old||old.w*old.h>w*h)best.set(n,{...limit,w,h})
+ }
+ let sizes=new Set([along]),groups=new Map(),combos=1
+ for(let p of parts){
+  let variants=p.rot&&p.w!==p.h?[0,1]:[0]
+  combos*=variants.length
+  for(let z of variants){
+   let d=vertical!==!!z?p.w:p.h,len=vertical!==!!z?p.h:p.w
+   if(d>across||len>along)continue
+   if(!groups.has(d))groups.set(d,new Set())
+   groups.get(d).add(len)
+   for(let j=1;j<=Math.min(upper*p.n,Math.floor(along/len));j++)sizes.add(j*len)
+  }
+ }
+ for(let lengths of groups.values())if(lengths.size>1){
+  let sums=new Set([0])
+  for(let a of sums){
+   for(let len of lengths)if(a+len<=along){sums.add(a+len);sizes.add(a+len)}
+   if(sums.size>=512)break
+  }
+ }
+ let candidates=[...sizes].sort((a,b)=>b-a)
+ // In very dense jobs evaluate a bounded sample, including the full stock.
+ let cap=Math.max(12,Math.floor(100000/(combos*Math.min(upper,150))))
+ if(candidates.length>cap)candidates=Array.from({length:cap},(_,i)=>candidates[Math.round(i*(candidates.length-1)/(cap-1))])
+ for(let feed of candidates){
+  let s={...limit,w:vertical?limit.w:feed+edgesX,h:vertical?feed+edgesY:limit.h}
+  roller(s,parts,null,keep)
+ }
+ const ranked=[...best].map(([n,s])=>({n,s,rate:n*area/(s.w*s.h)}))
+ if(!ranked.length)return []
+ ranked.sort((a,b)=>Math.abs(b.rate-a.rate)>1e-12?b.rate-a.rate:b.n-a.n)
+ const lean=ranked[0],most=ranked.reduce((a,b)=>a.n>b.n?a:b)
+ let picks=[]
+ for(let entry of lean===most?[lean]:[lean,most]){
+  let plans=roller(entry.s,parts,extra)
+  if(!plans.length)continue
+  let tag=lean===most?'省铁 · 套数最多':entry===lean?'省铁优先':'套数优先'
+  picks.push({tag,s:entry.s,plans,rate:plans[0].n*area/(entry.s.w*entry.s.h)})
+ }
+ return picks
+}
+
+// Multi-pass cuts keep all stock margins. A full-length strip layout remains
+// a valid candidate, but subsequent cuts can also be local to a sub-sheet.
+function multiPass(s,parts,extra){
+ const options=[...freeCut(s,parts,extra)]
+ if(parts.some(p=>p.rot))options.push(...freeCut({...s,mixed:true},parts,extra))
+ for(let edge of ['上','左'])options.push(...roller({...s,edge,two:true},parts,extra))
+ return rankLayouts(options)
+}
+function rankLayouts(options){
+ options.sort((a,b)=>b.n-a.n||b.bonus-a.bonus||b.used-a.used||a.blocks.length-b.blocks.length)
+ let seen=new Set(),out=[]
+ for(let p of options){
+  if(p.n!==options[0].n||out.length===12)break
+  let key=p.blocks.map(b=>b.join('.')).sort().join(':')
+  if(!seen.has(key)){seen.add(key);out.push(p)}
+ }
+ return out
+}
+function multiSizes(limit,parts,extra){
+ const area=parts.reduce((a,p)=>a+p.w*p.h*p.n,0),items=extra?[...parts,extra]:parts
+ const candidates=new Map()
+ function include(s,plan){
+  const rate=plan.n*area/(s.w*s.h),key=s.w+':'+s.h
+  if(!candidates.has(key))candidates.set(key,{s,rate,plans:[plan]})
+  else{
+   let a=candidates.get(key);a.plans=rankLayouts([...a.plans,plan]);a.rate=Math.max(a.rate,rate)
+  }
+ }
+ // Keep both families of strip recommendations, even when the feed side
+ // changes. The bite has already been reserved on its original side.
+ for(let edge of ['上','左']){
+  for(let pick of initialSheets({...limit,edge,straight:true,two:true},parts,extra)){
+   let s={...limit,w:pick.s.w,h:pick.s.h}
+   for(let p of pick.plans)include(s,p)
+  }
+ }
+ const upper=Math.floor((limit.w-limit.l-limit.r)*(limit.h-limit.t-limit.b)/area)
+ const targets=new Set([upper])
+ for(let a of candidates.values())targets.add(a.plans[0].n)
+ for(let i=1;i<=Math.min(upper,10);i++)targets.add(Math.ceil(i*upper/10))
+ const trim=new Map()
+ for(let target of targets){
+  if(!target)continue
+  for(let p of freeCut({...limit,target,fill:false,mixed:true},parts,null)){
+   let w=0,h=0
+   for(let [i,x,y,c,r,z] of p.blocks){
+    let a=items[i]
+    w=Math.max(w,x+c*(z?a.h:a.w)+limit.r)
+    h=Math.max(h,y+r*(z?a.w:a.h)+limit.b)
+   }
+   const prev=trim.get(p.n)
+   if(!prev||w*h<prev.w*prev.h)trim.set(p.n,{...limit,w,h})
+  }
+ }
+ for(let s of [...trim.values(),limit]){
+  for(let p of multiPass(s,parts,extra))include(s,p)
+ }
+ let ranked=[...candidates.values()].sort((a,b)=>Math.abs(a.rate-b.rate)>1e-12?b.rate-a.rate:b.plans[0].n-a.plans[0].n)
+ if(!ranked.length)return []
+ const lean=ranked[0],most=ranked.reduce((a,b)=>a.plans[0].n>=b.plans[0].n?a:b)
+ return (lean===most?[lean]:[lean,most]).map(p=>({...p,tag:lean===most?'省铁 · 套数最多':p===lean?'省铁优先':'套数优先'}))
+}
+
+// Compare the highest complete-set yield of each process. Ties preserve the
+// process order, regardless of the area occupied by non-kit pieces.
+function compareCuts(base,parts,extra,smart){
+ const rows=['roll','two','multi'].map(mode=>{
+  const s={...base,straight:mode!=='multi',two:mode==='two'}
+  let picks=smart?recommendSheets(s,parts,extra):[{s,plans:solve(s,parts,extra)}]
+  picks=picks.filter(p=>p.plans.length)
+  let best=picks.reduce((a,b)=>!a||b.plans[0].n>a.plans[0].n?b:a,null)
+  let plan=best?.plans[0]
+  return {mode,picks,best,n:plan?.n||0,percent:plan?100*plan.used/(best.s.w*best.s.h):0}
+ })
+ const winner=rows.reduce((a,b)=>b.n>a.n?b:a)
+ return {rows,winner:winner.n?winner:null}
+}
+
+// One continuous interval per ink group across the press feed, including extras.
+function hasBands(s,parts,extra){
+ return s.bands&&new Set((extra?parts.concat(extra):parts).map(p=>p.band)).size>1
+}
+function checkBands(s,items,blocks){
+ const vertical=['上','下'].includes(s.edge),ranges=new Map()
+ for(const [i,x,y,c,r,z] of blocks){
+  const p=items[i],a=vertical?x:y,b=a+(vertical?c*(z?p.h:p.w):r*(z?p.w:p.h))
+  if(!p.band)throw Error('请确认每个零件的底色组')
+  const [l,h]=ranges.get(p.band)||[a,b]
+  ranges.set(p.band,[Math.min(l,a),Math.max(h,b)])
+ }
+ let end=0
+ for(const [a,b] of [...ranges.values()].sort((a,b)=>a[0]-b[0])){
+  if(a<end)throw Error('底色分区交叉，请重新计算')
+  end=b
+ }
+}
+function bandLayouts(s,parts,extra,smart){
+ const vertical=['上','下'].includes(s.edge),W=s.w-s.l-s.r,H=s.h-s.t-s.b
+ const cross=vertical?W:H,feed=vertical?H:W,items=extra?parts.concat(extra):parts
+ const area=parts.reduce((a,p)=>a+p.w*p.h*p.n,0),upper=Math.floor(W*H/area)
+ if(W<=0||H<=0||!area)throw Error('请检查尺寸和边距')
+ if(upper>4000)throw Error('单板超过 4000 套，请检查尺寸')
+ if(!upper)return []
+ const groups=[]
+ parts.forEach((p,i)=>{
+  let g=groups.find(a=>a.band===p.band)
+  if(!g)groups.push(g={band:p.band,ids:[],ps:[]})
+  g.ids.push(i);g.ps.push(p)
+ })
+ groups.sort((a,b)=>a.band-b.band)
+ const separate=extra&&!groups.some(g=>g.band===extra.band)
+ const local=(d,f,n,fill=false)=>({...s,bands:false,target:n,fill,l:0,t:0,b:0,r:0,w:vertical?d:f,h:vertical?f:d})
+ function span(p,ps){
+  let d=0,f=0
+  for(const [i,x,y,c,r,z] of p.blocks){
+   const a=ps[i],X=x+c*(z?a.h:a.w),Y=y+r*(z?a.w:a.h)
+   d=Math.max(d,vertical?X:Y);f=Math.max(f,vertical?Y:X)
+  }
+  return [d,f]
+ }
+ // Find the narrowest strip that supplies n kits of this group. A sub-sheet
+ // can use local crosscuts, but its artwork never enters another strip.
+ function narrow(g,n,f,room){
+  const ps=g.ps,min=Math.ceil(ps.reduce((a,p)=>a+p.w*p.h*p.n*n,0)/f)
+  if(min>room)return null
+  let best=null
+  function tryWidth(width,full){
+   const sheet=local(width,f,n)
+   const plans=full?initialSolve(sheet,ps,null):roller(sheet,ps,null)
+   for(const p of plans)if(p.n===n){
+    const [d,len]=span(p,ps)
+    if(!best||d<best.d||d===best.d&&len<best.len)best={d,len,p,g}
+   }
+  }
+  tryWidth(room,false)
+  if(!s.straight&&(ps.length>1||ps.some(p=>p.rot))){
+   // Include the direct strip candidate even when a local heuristic misses it.
+   let lo=min,hi=(best?best.d-1:room)
+   if(hi>=lo&&!best)tryWidth(room,true)
+   for(let i=0;i<6&&best&&lo<best.d;i++){
+    let width=Math.floor((lo+best.d-1)/2)
+    tryWidth(width,true)
+    if(best.d>width)lo=width+1
+   }
+  }
+  return best
+ }
+ const candidates=[]
+ function fit(n,f){
+  let left=cross,bands=[]
+  for(const g of groups){
+   let band=narrow(g,n,f,left)
+   if(!band)return false
+   bands.push(band);left-=band.d
+  }
+  const d=smart?cross-left:cross,len=smart?Math.max(...bands.map(b=>b.len)):feed
+  const w=(vertical?d:len)+s.l+s.r,h=(vertical?len:d)+s.t+s.b
+  candidates.push({n,bands,d,len,s:{...s,w,h},rate:n*area/(w*h)})
+  return true
+ }
+ // Try several feed lengths as well as the full limit, keeping the best
+ // utilisation and highest yield separately. Bound work for dense jobs.
+ const lengths=new Set([feed])
+ if(smart)for(const p of parts){
+  for(const a of p.rot?[p.w,p.h]:[vertical?p.h:p.w]){
+   const max=Math.min(upper*p.n,Math.floor(feed/a))
+   for(let i=1;i<=Math.min(24,max);i++)lengths.add(a*Math.ceil(i*max/Math.min(24,max)))
+  }
+ }
+ let feeds=[...lengths].sort((a,b)=>b-a)
+ const cap=s.straight?32:12
+ if(feeds.length>cap)feeds=Array.from({length:cap},(_,i)=>feeds[Math.round(i*(feeds.length-1)/(cap-1))])
+ for(const f of feeds){
+  let lo=1,hi=Math.floor(cross*f/area)
+  if(smart&&hi>0) {if(!fit(1,f))continue;lo=2}
+  while(lo<=hi){
+   let mid=Math.ceil((lo+hi)/2)
+   if(fit(mid,f))lo=mid+1
+   else hi=mid-1
+  }
+ }
+ if(!candidates.length)return []
+ function assemble(a){
+  const {n,d,len,bands}=a,slack=d-bands.reduce((t,b)=>t+b.d,0)
+  const options=[]
+  const recipients=slack&&(s.fill||extra)?bands.map((_,i)=>i):[-1]
+  if(slack&&separate)recipients.unshift(-1)
+  const cache=new Map()
+  for(const recipient of recipients){
+   const slices=bands.map(({g,p,d},i)=>{
+    let width=d+(recipient===i?slack:0),e=extra?.band===g.band?extra:null
+    const key=i+':'+width
+    if(!cache.has(key)){
+     let q=(s.fill||e)?initialSolve(local(width,len,n,s.fill),g.ps,e).find(v=>v.n===n):null
+     cache.set(key,{width,ids:g.ids,plan:q||p})
+    }
+    return cache.get(key)
+   })
+   if(separate&&recipient<0&&slack){
+    let p=initialSolve(local(slack,len,1,true),[{...extra,n:1}],null)[0]
+    if(p)slices.push({width:slack,ids:[],plan:{...p,bonus:p.counts[0],counts:[],added:[]}})
+   }
+   for(const seq of [slices,slices.slice().reverse()]){
+    let offset=0,blocks=[],counts=parts.map(()=>0),added=[],used=0,bonus=0
+    for(const {width,ids,plan} of seq){
+     added.push(...plan.added.map(j=>j+blocks.length))
+     plan.blocks.forEach(([i,x,y,c,r,z])=>blocks.push([ids[i]??parts.length,x+s.l+(vertical?offset:0),y+s.t+(vertical?0:offset),c,r,z]))
+     ids.forEach((id,i)=>counts[id]=plan.counts[i])
+     used+=plan.used;bonus+=plan.bonus;offset+=width
+    }
+    checkBands(a.s,items,blocks)
+    if(s.straight)knifeLines(a.s,items,blocks)
+    options.push({n,blocks,counts,added,used,bonus,surplus:counts.map((q,i)=>q-n*parts[i].n)})
+   }
+  }
+  return rankLayouts(options)
+ }
+ candidates.sort((a,b)=>b.n-a.n||b.rate-a.rate)
+ const most=candidates[0]
+ if(!smart)return assemble(most)
+ const lean=candidates.reduce((a,b)=>b.rate>a.rate+1e-12?b:a)
+ return (lean===most?[lean]:[lean,most]).map(a=>({s:a.s,rate:a.rate,plans:assemble(a),tag:lean===most?'省铁 · 套数最多':a===lean?'省铁优先':'套数优先'}))
+}
+
+// Measure empty space inside usable stock only. A weighted histogram over
+// block boundaries gives the largest clear rectangle, without a pixel grid.
+function offcut(s,items,blocks){
+ const x0=s.l,y0=s.t,x1=s.w-s.r,y1=s.h-s.b
+ let boxes=blocks.map(([i,x,y,c,r,z])=>{
+  const p=items[i]
+  return [x,y,x+(z?p.h:p.w)*c,y+(z?p.w:p.h)*r]
+ })
+ const axis=(a,b,j)=>[...new Set([a,b,...boxes.flatMap(q=>[q[j],q[j+2]])])].sort((a,b)=>a-b)
+ const X=axis(x0,x1,0),Y=axis(y0,y1,1),h=new Array(X.length).fill(0)
+ let best={area:0,edge:0},perimeter=0
+ const ranges=boxes.map(([x,y,u,v])=>[X.indexOf(x),y,X.indexOf(u),v])
+ for(let j=1;j<Y.length;j++){
+  const bottom=Y[j],dy=bottom-Y[j-1],stack=[]
+  const taken=new Uint8Array(X.length)
+  for(let [a,t,b,v] of ranges)if(t<bottom&&bottom<=v)taken.fill(1,a,b)
+  for(let i=0;i<X.length;i++){
+   if(i<X.length-1){
+    if(!taken[i]){if(!h[i])perimeter+=2*(X[i+1]-X[i]);h[i]+=dy}
+    else h[i]=0
+    if(!taken[i]&&(!i||taken[i-1]))perimeter+=2*dy
+   }
+   let start=i
+   while(stack.length&&stack.at(-1)[1]>h[i]){
+    let [a,height]=stack.pop();start=a
+    let width=X[i]-X[a],area=width*height
+    let edge=+(a===0)+(X[i]===x1)+(bottom-height===y0)+(bottom===y1)
+    if(area>best.area||area===best.area&&edge>best.edge)best={x:X[a],y:bottom-height,w:width,h:height,area,edge}
+   }
+   if(h[i]&&(!stack.length||stack.at(-1)[1]<h[i]))stack.push([start,h[i]])
+  }
+ }
+ return {...best,perimeter}
+}
+
+// Project complete strips onto the cross-feed axis. Only move intact strips
+// separated by a through cut. Sort the short tails together at one side.
+function gather(s,items,p){
+ const v=['上','下'].includes(s.edge),rev=['右','下'].includes(s.edge),j=v?1:2
+ let runs=[]
+ const boxes=p.blocks.map(([i,x,y,c,r,z],k)=>{
+  let a=items[i],X=x+c*(z?a.h:a.w),Y=y+r*(z?a.w:a.h)
+  return {k,start:v?x:y,end:v?X:Y,depth:rev?-(v?y:x):(v?Y:X),band:s.bands?a.band:0}
+ }).sort((a,b)=>a.start-b.start)
+ for(const b of boxes){
+  let a=runs.at(-1)
+  if(!a||b.start>=a.end)runs.push({...b,ids:[b.k]})
+  else{a.ids.push(b.k);a.end=Math.max(a.end,b.end);a.depth=Math.max(a.depth,b.depth)}
+ }
+ if(runs.length<2)return null
+ let grouped=new Map()
+ for(let r of runs){if(!grouped.has(r.band))grouped.set(r.band,[]);grouped.get(r.band).push(r)}
+ let groups=[...grouped.values()].map(g=>g.sort((a,b)=>b.depth-a.depth))
+ groups.sort((a,b)=>b.at(-1).depth-a.at(-1).depth)
+ let blocks=p.blocks.map(a=>a.slice()),x=v?s.l:s.t
+ for(let a of groups.flat()){
+  for(let k of a.ids)blocks[k][j]+=x-a.start
+  x+=a.end-a.start
+ }
+ return {...p,blocks}
+}
+function finishLayouts(s,items,plans){
+ if(!plans.length||s.g||s.v)return plans
+ let seen=new Set(),out=[]
+ const n=Math.max(...plans.map(a=>a.n))
+ for(const p of plans)if(p.n===n){
+  for(const a of [p,gather(s,items,p)]){
+   if(!a)continue
+   let key=a.blocks.map(b=>b.join('.')).sort().join(':')
+   if(seen.has(key))continue
+   seen.add(key)
+   if(s.bands)checkBands(s,items,a.blocks)
+   if(s.straight!==false&&s.edge)knifeLines(s,items,a.blocks)
+   out.push({...a,rest:offcut(s,items,a.blocks)})
+  }
+ }
+ if(s.bands&&out.length===1){
+  const p=out[0],vertical=['上','下'].includes(s.edge)
+  let blocks=p.blocks.map(([i,x,y,c,r,z])=>{
+   const a=items[i]
+   if(vertical)x=s.w-s.r+s.l-x-c*(z?a.h:a.w)
+   else y=s.h-s.b+s.t-y-r*(z?a.w:a.h)
+   return [i,x,y,c,r,z]
+  })
+  if(!seen.has(blocks.map(b=>b.join('.')).sort().join(':')))out.push({...p,blocks,rest:offcut(s,items,blocks)})
+ }
+ return out.sort((a,b)=>b.bonus-a.bonus||b.used-a.used||b.rest.area-a.rest.area||b.rest.edge-a.rest.edge||a.rest.perimeter-b.rest.perimeter||a.blocks.length-b.blocks.length).slice(0,12)
+}
+
+// For small jobs memoize non-dominated guillotine rectangles by piece counts.
+// Each join has a complete cut between the two children. Different ink groups
+// may only join across the feed. Dense jobs retain the existing bounded search.
+function compactChoices(s,parts,lower,smart,extra){
+ if(s.straight!==false||s.g||s.v||!parts.length)return []
+ const W=s.w-s.l-s.r,H=s.h-s.t-s.b,vertical=['上','下'].includes(s.edge)
+ const area=parts.reduce((a,p)=>a+p.w*p.h*p.n,0),upper=Math.min(s.target||Infinity,Math.floor(W*H/area))
+ let groups=new Map(),work=0,results=[]
+ parts.forEach((p,i)=>{let key=s.bands?p.band:0;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i)})
+ const cache=new Map(),stop={}
+ function add(list,w,h,node){
+  if(++work>110000)throw stop
+  if(w>W||h>H||list.some(q=>q.w<=w&&q.h<=h))return
+  for(let i=list.length-1;i>=0;i--)if(w<=list[i].w&&h<=list[i].h)list.splice(i,1)
+  list.push({w,h,...node,area:node.a?node.a.area+node.b.area:w*h})
+ }
+ function join(out,A,B,band){
+  for(let a of A)for(let b of B){
+   if(!band||vertical)add(out,a.w+b.w,Math.max(a.h,b.h),{a,b,x:true})
+   if(!band||!vertical)add(out,Math.max(a.w,b.w),a.h+b.h,{a,b,x:false})
+  }
+ }
+ function shapes(ids,counts){
+  let key=ids.join()+':'+counts.join()
+  if(cache.has(key))return cache.get(key)
+  let out=[],total=counts.reduce((a,b)=>a+b,0)
+  cache.set(key,out)
+  if(total===1){
+   let i=ids[counts.indexOf(1)],p=parts[i]
+   add(out,p.w,p.h,{i,z:0})
+   if(p.rot)add(out,p.h,p.w,{i,z:1})
+  }else{
+   let size=counts.reduce((a,b)=>a*(b+1),1)
+   // First try keeping whole runs of one kind together.
+   for(let k=0;k<counts.length;k++)if(counts[k]&&counts[k]!==total){
+    join(out,shapes(ids,counts.map((v,i)=>i===k?v:0)),shapes(ids,counts.map((v,i)=>i===k?0:v)),false)
+   }
+   for(let k=Math.floor((size-1)/2);k>=1;k--){
+    let q=k,left=counts.map(n=>{let c=q%(n+1);q=Math.floor(q/(n+1));return c})
+    join(out,shapes(ids,left),shapes(ids,counts.map((c,i)=>c-left[i])),false)
+   }
+  }
+  return out
+ }
+ const sets=[...groups.values()]
+ let max=upper
+ while(max>0&&(parts.reduce((a,p)=>a+max*p.n,0)>32||sets.some(ids=>ids.reduce((a,i)=>a*(max*parts[i].n+1),1)>240)))max--
+ try{
+  for(let n=max;n>=1&&(smart||n>=lower);n--){
+   let options=null
+   for(const ids of sets){
+    let pieces=shapes(ids,ids.map(i=>n*parts[i].n))
+    if(!options)options=pieces
+    else{let pairs=[];join(pairs,options,pieces,true);options=pairs}
+    if(!options.length)break
+   }
+   for(const tree of options){
+    const q=smart?{...s,w:tree.w+s.l+s.r,h:tree.h+s.t+s.b}:s
+    let blocks=[],spaces=[]
+    function gap(x,y,w,h){if(w>0&&h>0)spaces.push([x,y,w,h])}
+    function write(t,x,y){
+     if(!t.a){blocks.push([t.i,x,y,1,1,t.z]);return}
+     let {a,b}=t
+     if(t.x===vertical?(vertical?a.h:a.w)<(vertical?b.h:b.w):a.area*b.w*b.h<b.area*a.w*a.h)[a,b]=[b,a]
+     if(t.x){gap(x,y+a.h,a.w,t.h-a.h);gap(x+a.w,y+b.h,b.w,t.h-b.h)}
+     else{gap(x+a.w,y,t.w-a.w,a.h);gap(x+b.w,y+a.h,t.w-b.w,b.h)}
+     write(a,x,y);write(b,x+(t.x?a.w:0),y+(t.x?0:a.h))
+    }
+    write(tree,s.l,s.t)
+    // Merge neighbouring equal rows or columns to keep host commands short.
+    for(let pass=0;pass<3;pass++)for(let i=0;i<blocks.length;i++){
+     let a=blocks[i],p=parts[a[0]],w=a[5]?p.h:p.w,h=a[5]?p.w:p.h
+     for(let j=i+1;j<blocks.length;j++){
+      let b=blocks[j]
+      if(a[0]!==b[0]||a[5]!==b[5])continue
+      if(a[2]===b[2]&&a[4]===b[4]&&a[1]+w*a[3]===b[1])a[3]+=b[3]
+      else if(a[1]===b[1]&&a[3]===b[3]&&a[2]+h*a[4]===b[2])a[4]+=b[4]
+      else continue
+      blocks.splice(j--,1)
+     }
+    }
+    if(!smart){
+     gap(s.l+tree.w,s.t,W-tree.w,tree.h)
+     gap(s.l,s.t+tree.h,W,H-tree.h)
+    }
+    const plan={n,blocks,used:n*area,bonus:0,added:[],counts:parts.map(p=>p.n*n),surplus:parts.map(()=>0)}
+    const items=extra?parts.concat(extra):parts
+    if(extra||s.fill!==false)while(spaces.length&&blocks.length<48){
+     const [x,y,w,h]=spaces.pop()
+     let best=null
+     for(let i=items.length-1;i>=0;i--){
+      if(i<parts.length&&s.fill===false)break
+      const item=items[i]
+      for(let z=0;z<=(item.rot?1:0);z++){
+       const u=z?item.h:item.w,v=z?item.w:item.h,c=Math.floor(w/u),r=Math.floor(h/v)
+       if(!c||!r)continue
+       if(s.bands){
+        try{checkBands(q,items,blocks.concat([[i,x,y,c,r,z]]))}catch{continue}
+       }
+       let value=u*v*c*r
+       if(!best||value>best.value)best={i,c,r,z,value,a:c*u,b:r*v}
+      }
+      if(best&&i===parts.length)break
+     }
+     if(!best)continue
+     let {i,c,r,z,a,b,value}=best
+     if(i===parts.length)plan.bonus+=c*r
+     else{plan.added.push(blocks.length);plan.surplus[i]+=c*r;plan.counts[i]+=c*r}
+     blocks.push([i,x,y,c,r,z]);plan.used+=value
+     gap(x+a,y,w-a,b);gap(x,y+b,w,h-b)
+    }
+    if(['下','右'].includes(q.edge))for(const b of blocks){
+     const p=items[b[0]]
+     if(vertical)b[2]=q.h-q.b+q.t-b[2]-b[4]*(b[5]?p.w:p.h)
+     else b[1]=q.w-q.r+q.l-b[1]-b[3]*(b[5]?p.h:p.w)
+    }
+    results.push({s:q,rate:n*area/(q.w*q.h),plans:[plan]})
+   }
+   if(!smart&&results.length)break
+  }
+ }catch(e){if(e!==stop)throw e}
+ return results
+}
+function solve(s,parts,extra){
+ const old=initialSolve(s,parts,extra)
+ const added=compactChoices(s,parts,old[0]?.n||1,false,extra).flatMap(q=>q.plans)
+ return finishLayouts(s,extra?parts.concat(extra):parts,old.concat(added))
+}
+function recommendSheets(s,parts,extra){
+ const items=extra?parts.concat(extra):parts
+ const old=initialSheets(s,parts,extra)
+ const choices=old.concat(compactChoices(s,parts,1,true,extra))
+ if(!choices.length)return []
+ choices.sort((a,b)=>b.plans[0].n-a.plans[0].n||b.rate-a.rate)
+ const most=choices[0],lean=choices.reduce((a,b)=>b.rate>a.rate+1e-12?b:a)
+ return (lean===most?[most]:[lean,most]).map(q=>{
+  const plans=choices.filter(a=>a.s.w===q.s.w&&a.s.h===q.s.h).flatMap(a=>a.plans)
+  if(!old.includes(q)&&(extra||s.fill))plans.push(...initialSolve(q.s,parts,extra))
+  return {...q,plans:finishLayouts(q.s,items,plans),tag:lean===most?'省铁 · 套数最多':q===lean?'省铁优先':'套数优先'}
+ })
+}
+
+const $=id=>document.getElementById(id),post=v=>webkit.messageHandlers.board.postMessage(v)
+let parts=[],doc='',spare=null,plans=[],index=0,s,items,presets=[],host='',colors=['#269474','#456fc1','#9674bc','#c55b74','#308daa','#98853c','#475869','#778d50']
+const feedLabel={'下':'↑ 下往上','上':'↓ 上往下','左':'→ 左往右','右':'← 右往左'}
+const cutNames={auto:'自动推荐',roll:'滚刀直通',two:'二次裁切',multi:'多道裁切'}
+let mode='auto',comparison=null,activeCut=''
+function applyTheme(palette){
+ const names=['base','accent','ink','muted','paper','wash','cell','edge','line']
+ palette.forEach((hex,i)=>document.documentElement.style.setProperty('--'+names[i],'#'+hex))
+}
+function showFeed(){
+ $('bandHint').textContent=$('bands').checked?(['上','下'].includes($('edge').value)?'左右':'上下')+'分区 · 同底色选同组':'合拼时可按咬口方向分色'
+ let k=activeCut||mode
+ $('feed').textContent=comparison&&smart?'最高套数 · 总占板率':k==='multi'?'分区裁切':k==='auto'?'同套数优先少工序':feedLabel[$('edge').value]
+}
+function paintModes(){
+ for(let btn of $('cuts').children){
+  let k=btn.dataset.mode,row=comparison?.rows.find(r=>r.mode===k)
+  let recommended=comparison?.winner?.mode===k
+  btn.setAttribute('aria-pressed',mode===k);btn.disabled=!!row&&!row.n
+  btn.classList.toggle('picked',!!recommended)
+  btn.replaceChildren(document.createTextNode(cutNames[k]))
+  if(comparison){
+   let detail=document.createElement('span')
+   detail.textContent=k==='auto'?(comparison.winner?'选 '+cutNames[comparison.winner.mode]:'无可用方案'):row.n?row.n+'套 '+row.percent.toFixed(1)+'%':'放不下'
+   btn.append(detail);if(detail.textContent.length>10)detail.className='longDetail'
+   if(k==='auto')btn.title='比较各方式的最高套数，同套数优先少工序';if(row?.best)btn.title=cutNames[k]+' · '+row.best.s.w/1000+' × '+row.best.s.h/1000+' mm · 含补件的总占板率'
+  }else btn.title=({auto:'三种方式一起算，同套数优先少工序',roll:'沿咬口方向整板直通',two:'沿咬口分条，再横切各条，允许横竖混排',multi:'分区反复横切、纵切'})[k]
+ }
+ showFeed()
+}
+function setCut(k){mode=k;paintModes()}
+$('cuts').onclick=e=>{
+ const btn=e.target.closest('button')
+ if(!btn)return
+ const k=btn.dataset.mode
+ if(comparison&&k!=='auto'&&!comparison.rows.find(r=>r.mode===k).n){$('msg').textContent=cutNames[k]+'放不下一套，保留当前预览';return}
+ mode=k;post('cut:'+k)
+ if(comparison){selectRow(k==='auto'?comparison.winner:comparison.rows.find(r=>r.mode===k));return}
+ const recalc=plans.length>0
+ if(recalc){$('calc').click();return}
+ reset(k==='auto'?'按完整套数推荐，同套数优先少工序':btn.title)
+
+}
+$('edge').onchange=()=>{showFeed();reset()}
+function showMargins(){
+ let values=['l','r','t','b'].map((id,i)=>['左','右','上','下'][i]+($(id).value||'0'))
+ $('marginInfo').textContent=values.join('　')+' mm'
+}
+$('margins').onclick=()=>{let open=$('params').hidden;$('params').hidden=!open;$('margins').setAttribute('aria-expanded',open);showMargins()}
+const fields=['w','h','l','r','t','b'],saved=[...fields,'bite','edge']
+$('params').innerHTML='<section>'+fields.slice(2).map((k,i)=>'<label>'+['左边距','右边距','上边距','下边距'][i]+'<input type=number step=any min=0 id='+k+' value=0></label>').join('')+'</section>'
+function unselect(){$('presets').selectedIndex=0;$('del').disabled=true}
+let smart=false,picks=[],chosen=0,inputs=[['1000','800'],['1000','1000']]
+function setSizing(on){
+ if(smart===on)return
+ inputs[+smart]=[$('w').value,$('h').value]
+ smart=on
+ ;[$('w').value,$('h').value]=inputs[+smart]
+ document.body.classList.toggle('sizing',on)
+ $('longLabel').textContent=on?'最大长 (mm)':'铁皮长 (mm)'
+ $('shortLabel').textContent=on?'最大宽 (mm)':'铁皮宽 (mm)'
+ $('sheet').textContent=on?'选图读取上限':'读取选中图形长宽'
+ $('adopt').hidden=!on
+ $('fixed').setAttribute('aria-pressed',!on);$('smart').setAttribute('aria-pressed',on)
+ $('calc').textContent=on?'推荐铁皮尺寸':'计算拼板'
+ unselect();reset(on?'含咬口和边距，按完整套数计算用料效率':'按固定铁皮尺寸计算')
+}
+$('smart').onclick=()=>setSizing(true)
+$('fixed').onclick=()=>setSizing(false)
+$('adopt').onclick=()=>{
+ if(!picks.length)return
+ inputs[0]=[s.w/1000,s.h/1000];setSizing(false);$('calc').click()
+}
+function chooseSize(i){
+ chosen=i;s=picks[i].s;plans=picks[i].plans;index=0;zoom=1
+ Array.from($('picks').children).forEach((el,j)=>el.setAttribute('aria-pressed',i===j))
+ $('adopt').disabled=false;draw()
+}
+function reset(msg,stayOpen=false){comparison=null;activeCut='';showMargins();paintModes();$('next').textContent='换方案';plans=[];picks=[];$('picks').replaceChildren();$('adopt').disabled=true;$('make').disabled=$('next').disabled=true;$('msg').textContent=msg||'参数已更新，请重新计算';$('counts').textContent='外接矩形 · 直切排布 · 橙色为补件';$('map').replaceChildren();$('viewport').classList.remove('ready');if(enlarged&&!stayOpen)post('shrink')}
+let spareBand=0,manualBands=false
+function groupPicker(band,update){
+ const el=document.createElement('select')
+ el.className='bandChoice';el.title='同底色选同一组，可换方案对调两边，色条仅供参考'
+ el.add(new Option('选','0'))
+ for(let j=1;j<=9;j++)el.add(new Option(j,j))
+ el.value=band||0
+ function paint(){el.style.setProperty('--group',+el.value?groupColor(+el.value):'#bbb')}
+ el.oninput=()=>{update(+el.value);document.querySelectorAll('.bandChoice').forEach(x=>x.style.setProperty('--group',+x.value?groupColor(+x.value):'#bbb'))}
+ paint();return el
+}
+function groupColor(n){
+ const key=parts.find(p=>p.band===n&&p.ink)?.ink
+ const match=key?.match(/^[RC](\d+)M(\d+)M(\d+)M(\d+)$/)
+ if(!match)return colors[n-1]||'#ba6728'
+ return '#'+match.slice(1,4).map(c=>Math.round(255*(1-Math.min(100,c)/100)*(1-Math.min(100,match[4])/100)).toString(16).padStart(2,'0')).join('')
+}
+function contrast(hex){
+ let rgb=hex.slice(1).match(/../g).map(v=>parseInt(v,16))
+ return rgb[0]*.299+rgb[1]*.587+rgb[2]*.114>150?'#182423':'white'
+}
+function render(){
+ const grouped=$('bands').checked
+ $('list').classList.toggle('grouped',grouped)
+ $('extra').querySelector('.bandChoice')?.remove()
+ if(grouped)$('extra').append(groupPicker(spareBand,x=>spareBand=x))
+ $('list').innerHTML=parts.length?'<small class=partHead>'+(grouped?'<span>号</span><span>外框尺寸</span><span>件数</span><span>90°</span><span>色组</span>':'<span>编号</span><span>外框尺寸</span><span>每套件数</span><span>转 90°</span>')+'</small>':'<small>逐个添加图形、群组或 PS 活动图层</small>'
+ parts.forEach((p,i)=>{
+ let row=document.createElement('div');row.className='row'
+ row.innerHTML='<b style="color:'+colors[i]+'">'+String.fromCharCode(65+i)+'</b><span>'+p.w/1000+' × '+p.h/1000+'</span><input type=number min=1 value='+p.n+'><input type=checkbox '+(p.rot?'checked':'')+'><button>×</button>'
+ row.children[1].title=row.children[1].textContent;row.children[2].oninput=e=>p.n=+e.target.value;row.children[3].onchange=e=>p.rot=e.target.checked;row.lastChild.onclick=()=>{parts.splice(i,1);render();reset()}
+ if(grouped)row.insertBefore(groupPicker(p.band,x=>p.band=x),row.lastChild)
+ $('list').append(row)
+ })
+ $('source').textContent=spare?'原图':'尺寸框';$('extra').style.display=$('use').checked?'flex':'none'
+}
+function clearAll(){if(!manualBands)$('bands').checked=false;spareBand=0;parts=[];doc='';spare=null;$('use').checked=false;render();reset('请从当前文件读取零件')}
+function receive(data){
+ const match=String(data).replace(/[\x00\ufeff]/g,'').trim().match(/^DBBOARD:(sheet|extra|read):(\d+):([0-9a-f]+):(\d+):(\d+)(?::([A-Z0-9]+))?$/i)
+ if(!match||!(+match[4]>0&&+match[5]>0))return reset('尺寸读取失败，请重新选取一个图形或群组')
+ let [,role,key,id,width,height]=match
+ if(role==='sheet'){
+  $('w').value=+width/1000;$('h').value=+height/1000;unselect()
+  return reset('已读取铁皮长宽 '+$('w').value+' × '+$('h').value+' mm')
+ }
+ if((parts.length||spare)&&doc!==key)return reset('来源文件不同，请返回原文件或清空重取')
+ doc=key;let p={id,w:+width,h:+height,n:1,rot:false,ink:match[6],band:0}
+ if(p.ink){
+  let known=parts.slice()
+  if(spare&&role!=='extra')known.push({...spare,band:spareBand})
+  p.band=known.find(o=>o.ink===p.ink&&o.band)?.band||[1,2,3,4,5,6,7,8,9].find(n=>!known.some(o=>o.band===n))
+ }
+ if(role==='extra'){spareBand=p.band;spare=p;$('use').checked=true;$('ew').value=p.w/1000;$('eh').value=p.h/1000}
+ else if(parts.length>=8)return reset('每套最多 8 种零件')
+ else parts.push(p)
+ if(!manualBands&&new Set(parts.map(q=>q.ink).filter(Boolean)).size>1)$('bands').checked=true
+ render();$('list').scrollTop=$('list').scrollHeight;reset('已读取 '+p.w/1000+' × '+p.h/1000+' mm · '+(role==='extra'?'余料补件':'零件 '+String.fromCharCode(64+parts.length)))
+}
+function setup(k,a,selection){
+ if(host&&host!==k)clearAll()
+ host=k
+ let prev=JSON.stringify(presets[$('presets').selectedIndex-1])
+ presets=a.map(v=>Object.fromEntries(saved.map(k=>[k,String(v[k]??(k==='edge'?'上':0))])))
+ $('presets').length=1
+ presets.forEach((v,i)=>$('presets').add(new Option(v.w+'×'+v.h+' · '+v.edge+v.bite,i)))
+ $('presets').selectedIndex=selection??(1+presets.findIndex(v=>JSON.stringify(v)===prev))
+ $('del').disabled=!$('presets').selectedIndex
+}
+$('save').onclick=()=>{try{
+ let v=Object.fromEntries(saved.map(k=>[k,k==='edge'?$('edge').value:String(mm(k)/1000)]))
+ if(+v.w<=+v.l + +v.r+(['左','右'].includes(v.edge)?+v.bite:0)||+v.h<=+v.t + +v.b+(['上','下'].includes(v.edge)?+v.bite:0))throw Error('请检查铁皮长宽、咬口和边距')
+ setup(host,[v,...presets.filter(p=>JSON.stringify(p)!==JSON.stringify(v))],1);post(presets)
+ }catch(e){reset(e.message)}}
+$('del').onclick=()=>{let i=$('presets').selectedIndex-1;if(i<0)return
+ setup(host,presets.filter((_,j)=>i!==j),0);post(presets)
+ $('msg').textContent='已删除所选规格，当前输入值保留'
+}
+$('presets').onchange=e=>{let v=presets[e.target.selectedIndex-1];$('del').disabled=!v;if(v){for(let k of saved)$(k).value=v[k];showFeed();reset()}}
+let readTimer
+function request(role){
+ clearTimeout(readTimer)
+ $('msg').textContent='正在读取选中图形…'
+ readTimer=setTimeout(()=>{if($('msg').textContent==='正在读取选中图形…')$('msg').textContent='暂未收到尺寸，请检查选区及下方软件提示'},5000)
+ post(role)
+}
+$('sheet').onclick=()=>request('sheet');$('add').onclick=()=>request('read');$('pick').onclick=()=>request('extra');$('clear').onclick=clearAll
+document.oninput=e=>{if(saved.includes(e.target.id))unselect();if(e.target.id==='presets')return;if(['ew','eh'].includes(e.target.id)){spare=null;$('source').textContent='尺寸框'}if(e.target.id==='bands')manualBands=true;if(['use','bands'].includes(e.target.id))render();reset()}
+function mm(k){let x=$(k).value,n=Math.round(+x*1000);if(!x||n<0||n>10000000||!isFinite(n))throw Error('尺寸请输入 0 至 10000 mm');return n}
+function selectRow(row){
+ activeCut=row.mode;picks=row.picks
+ $('picks').replaceChildren()
+ if(smart)picks.forEach(({tag,s,plans,rate},i)=>{
+  let btn=document.createElement('button')
+  btn.innerHTML=tag+' · '+plans[0].n+' 套<br><b>'+s.w/1000+' × '+s.h/1000+' mm</b> · '+(100*rate).toFixed(1)+'%'
+  btn.title='完整套数占板率，不含加排及补件。点击切换，生成使用此尺寸。'
+  btn.onclick=()=>chooseSize(i);$('picks').append(btn)
+ })
+ paintModes();chooseSize(comparison?picks.indexOf(row.best):0)
+}
+$('calc').onclick=()=>{reset('',true);try{
+ const base={doc,bands:$('bands').checked,g:0,v:0,straight:mode!=='multi',two:mode==='two',fill:$('fill').checked,edge:$('edge').value}
+ for(let k of fields)base[k]=mm(k)
+ base[({上:'t',下:'b',左:'l',右:'r'})[base.edge]]+=mm('bite')
+ if(!parts.length)throw Error('请先读取每套零件')
+ if(parts.some(p=>!Number.isInteger(p.n)||p.n<1))throw Error('每套件数请填正整数')
+ let e=$('use').checked?{band:spareBand,id:spare?spare.id:'frame',w:mm('ew'),h:mm('eh'),rot:$('turn').checked}:null
+ if(e&&(!e.w||!e.h))throw Error('请输入补件宽高')
+ items=e?[...parts,e]:parts;index=0
+ if(base.bands&&items.some(p=>!p.band))throw Error('请给每个零件和补件选择色组，同底色选同一组')
+ if(mode==='auto'){
+  comparison=compareCuts(base,parts,e,smart)
+  if(!comparison.winner)throw Error('三种方式都放不下一套，请检查尺寸和边距')
+  return selectRow(comparison.winner)
+ }
+ let options=smart?recommendSheets(base,parts,e):[{s:base,plans:solve(base,parts,e)}]
+ if(!options[0]?.plans.length)throw Error('当前方式放不下一套，请检查尺寸、配比和边距')
+ selectRow({mode,picks:options})
+ }catch(e){reset(e.message)}}
+let enlarged=false,zoom=1
+function magnify(on){
+ enlarged=on&&!!plans.length;zoom=1
+ document.body.classList.toggle('large',enlarged)
+ if(plans.length)draw()
+}
+function movePlan(d){
+ if(!plans.length)return
+ index=(index+d+plans.length)%plans.length;draw()
+}
+function scaleBoard(f){
+ let v=$('viewport'),cx=(v.scrollLeft+v.clientWidth/2)/v.scrollWidth,cy=(v.scrollTop+v.clientHeight/2)/v.scrollHeight
+ zoom=f?Math.min(32,Math.max(1,zoom*f)):1
+ draw()
+ v.scrollLeft=cx*v.scrollWidth-v.clientWidth/2;v.scrollTop=cy*v.scrollHeight-v.clientHeight/2
+}
+function draw(){
+ let a=plans[index],v=$('viewport'),map=$('map'),W=v.clientWidth,H=v.clientHeight
+ if(!a||!W||!H)return
+ let k=Math.min((W-14)/s.w,(H-14)/s.h)*zoom
+ let width=Math.max(W,s.w*k+14),height=Math.max(H,s.h*k+14)
+ let svg='<rect width="'+s.w+'" height="'+s.h+'" fill="#cad8d1"/><rect x="'+s.l+'" y="'+s.t+'" width="'+(s.w-s.l-s.r)+'" height="'+(s.h-s.t-s.b)+'" fill="white"/>'
+ let more=a.surplus.reduce((t,x)=>t+x,0)
+ function name(i){return i===parts.length?'补':String.fromCharCode(65+i)}
+ function color(i){return s.bands?groupColor(items[i].band):i===parts.length?'#e39739':colors[i]}
+ a.blocks.forEach(([i,x,y,n,m,z],j)=>{
+  let p=items[i],w=z?p.h:p.w,h=z?p.w:p.h,sz=Math.min(24/k,w*.66,h*.62)
+  let text='<text x="'+w/2+'" y="'+h/2+'" text-anchor="middle" dy=".35em" font-size="'+sz+'" font-weight="700" fill="'+contrast(color(i))+'">' +name(i)+(a.added.includes(j)?'⁺':'')+'</text>'
+  let gap=Math.min(1/k,w*.06,h*.06)
+  svg+='<g transform="translate('+x+' '+y+')"><defs><pattern id="tile'+j+'" width="'+w+'" height="'+h+'" patternUnits="userSpaceOnUse"><rect width="'+w+'" height="'+h+'" fill="'+color(i)+'" stroke="'+(s.bands&&contrast(color(i))!=='white'?'#adb6b6':'white')+'" stroke-width="'+gap*2+'"/>'+text+'</pattern></defs><rect width="'+w*n+'" height="'+h*m+'" fill="url(#tile'+j+')"/></g>'
+ })
+ map.style.width=width+'px';map.style.height=height+'px'
+ map.setAttribute('viewBox',[(s.w-width/k)/2,(s.h-height/k)/2,width/k,height/k].join(' '))
+ if(enlarged&&s.straight){
+  const vertical=['下','上'].includes(s.edge),lines=new Set()
+  if(s.two){
+   svg+='<g stroke="#9e3319" stroke-width="'+1.6/k+'" stroke-dasharray="'+5/k+' '+3/k+'">'
+   for(let [id,x,y,n,m,z] of a.blocks){
+    let p=items[id],w=z?p.h:p.w,h=z?p.w:p.h
+    let step=vertical?h:w,qty=vertical?m:n
+    for(let j=0;j<=qty;j+=Math.max(1,Math.ceil(4/(k*step)))){
+     let pos=(vertical?y:x)+j*step
+     if(pos===0||pos===(vertical?s.h:s.w))continue
+     svg+='<path d="'+(vertical?'M'+x+' '+pos+'h'+w*n:'M'+pos+' '+y+'v'+h*m)+'"/>'
+    }
+   }
+   svg+='</g>'
+  }
+  const spans=knifeLines(s,items,a.blocks)
+  for(let [a,b,d] of spans){
+   for(let x=a;x<b;x+=d*Math.max(1,Math.ceil(5/(d*k))))lines.add(x);lines.add(b)
+  }
+  svg+='<g stroke="#123d34" stroke-width="'+1.3/k+'" stroke-dasharray="'+5/k+' '+3/k+'" opacity=".9">'
+  for(let x of lines)svg+='<path d="'+(vertical?'M'+x+' 0V'+s.h:'M0 '+x+'H'+s.w)+'"/>'
+  svg+='</g>'
+ }
+ const off=a.rest
+ if(enlarged&&off?.area){
+  const {x,y,w,h}=off
+  svg+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="#798999" fill-opacity=".13" stroke="#5c7183" stroke-width="'+1/k+'" stroke-dasharray="'+4/k+' '+3/k+'"/>'
+ }
+ map.innerHTML=svg
+ $('viewport').classList.add('ready')
+ $('msg').textContent=(comparison?(mode==='auto'&&picks[chosen]===comparison.winner.best?'推荐 ':'已选 ')+cutNames[activeCut]+' · ':'')+a.n+' 套'+(more?' · 另加 '+more+' 件':'')+(a.bonus?' · 指定补件 '+a.bonus+' 件':'')+(smart?' · 总占板 ':' · 占板 ')+(100*a.used/s.w/s.h).toFixed(1)+'% · 余 '+((s.w*s.h-a.used)/1e12).toFixed(3)+' m²'
+ if(enlarged&&off?.area)$('msg').textContent+=' · 最大空区 '+off.w/1000+' × '+off.h/1000+' mm'
+ $('counts').innerHTML=parts.map((p,i)=>'<span>'+name(i)+(s.bands?'·组'+p.band:'')+' × '+a.counts[i]+(a.surplus[i]?' (含加排 '+a.surplus[i]+')':'')+'</span>').join('')+(a.bonus?'<span>补 × '+a.bonus+'</span>':'')
+ $('next').textContent=(index+1)+'/'+plans.length+' 换方案';$('next').disabled=$('prev').disabled=$('forward').disabled=plans.length<2;$('make').disabled=false
+ $('number').textContent='方案 '+(index+1)+' / '+plans.length
+ $('fit').textContent=zoom===1?'适应窗口':'适应窗口 · '+Math.round(zoom*100)+'%'
+ $('minus').disabled=zoom===1;$('plus').disabled=zoom>=32
+ let upper=Math.floor((s.w-s.l-s.r)*(s.h-s.t-s.b)/parts.reduce((x,p)=>x+p.w*p.h*p.n,0))
+ $('limit').textContent=(smart?'推荐比例按成套面积计算　｜　':'')+(s.bands?'按底色分区 · ':'')+'咬口在'+s.edge+ (s.two?' · 二次裁切 '+feedLabel[s.edge]:s.straight?' · 滚刀 '+feedLabel[s.edge]:' · 多道裁切')+'　｜　'+s.w/1000+' × '+s.h/1000+' mm　｜　'+(upper===a.n?'已达到面积上限 '+upper+' 套':'本次找到 '+a.n+' 套 · 面积上限 '+upper+' 套（未必能排下）')
+ $('legend').innerHTML=(s.two?'<div>深绿虚线 · 先分条　<span style="color:#9e3319">红虚线 · 再横切</span></div>':'')+items.map((p,i)=>i===parts.length&&!a.bonus?'':'<div><strong style="background:'+color(i)+';color:'+contrast(color(i))+'">'+name(i)+'</strong> '+(s.bands?'组'+p.band+' · ':'')+p.w/1000+' × '+p.h/1000+' mm'+(a.blocks.some(b=>b[0]===i&&b[5])?(a.blocks.some(b=>b[0]===i&&!b[5])?' · 横竖混排':' · 转 90°'):'')+'　<b>'+(i===parts.length?a.bonus:a.counts[i])+' 件</b>'+(a.surplus[i]?'（含加排 '+a.surplus[i]+' 件）':'')+'</div>').join('')
+}
+$('viewport').onclick=()=>{if(!enlarged&&plans.length)post('expand')}
+$('viewport').onkeydown=e=>{if(!enlarged&&['Enter',' '].includes(e.key)){e.preventDefault();$('viewport').click()}}
+$('back').onclick=()=>post('shrink')
+$('prev').onclick=()=>movePlan(-1)
+$('next').onclick=$('forward').onclick=()=>movePlan(1)
+$('plus').onclick=()=>scaleBoard(2);$('minus').onclick=()=>scaleBoard(.5);$('fit').onclick=()=>scaleBoard(0)
+document.addEventListener('keydown',e=>{
+ if(!enlarged)return
+ if(e.key==='Escape')post('shrink')
+ else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();movePlan(e.key==='ArrowLeft'?-1:1)}
+})
+new ResizeObserver(()=>{if(plans.length)draw()}).observe($('viewport'))
+$('make').onclick=()=>{let a=plans[index],cmd=wire(s,items,a);if(cmd.length>700||a.blocks.reduce((n,b)=>n+b[3]*b[4],0)>1000)return reset('本版单次最多 1000 件，复杂排版请减少种类或套数');post(cmd)}
+render();showMargins();paintModes();post('ready')
+</script></html>

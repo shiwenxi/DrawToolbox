@@ -1,5 +1,6 @@
 // Only own a single, explicitly named rectangle on a dedicated page layer.
-function pageGround(page,code){
+function pageGround(page,code,lock){
+  lock=lock!==false;
   var ink=processInk(code).color,w=page.SizeWidth,h=page.SizeHeight,x=page.CenterX,y=page.CenterY;
   if(!(w>0&&h>0&&isFinite(x)&&isFinite(y)))fail('无法读取画板尺寸。');
   var name='DrawBar_BG',layers=page.Layers,b=null,bottom=null,r=null,fresh=false;
@@ -13,18 +14,18 @@ function pageGround(page,code){
     r=b.Shapes.Item(1);
     if(r.Name!==name||r.Type!==1)fail('底色图层有其他对象，未修改。');
   }
-  var old=r,created=false;
+  var old=r,wasLocked=r&&r.Locked,created=false;
   begin();
   try{
     if(!b){b=page.CreateLayer(name);created=true;}
     if(bottom)b.MoveBelow(bottom);
     r=b.CreateRectangle(x-w/2,y+h/2,x+w/2,y-h/2);fresh=true;
     r.Name=name;r.Outline.SetNoOutline();r.Fill.ApplyUniformFill(ink);
-    r.Locked=true;
-    if(!r.Locked)fail('无法锁定底色。');
+    r.Locked=lock;
+    if(!!r.Locked!==lock)fail('底色锁定状态设置失败。');
     if(old){old.Locked=false;old.Delete();}
   }catch(e){
-    try{if(old)old.Locked=true;}catch(ignore){}
+    try{if(old)old.Locked=wasLocked;}catch(ignore){}
     try{if(fresh){r.Locked=false;r.Delete();}if(created)b.Delete();}catch(ignore){}
     throw e;
   }finally{try{layer.Activate();}catch(ignore){}}

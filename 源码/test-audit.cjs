@@ -62,9 +62,9 @@ function groundFixture(w,h){
  },get Layers(){return collection(layers)}}
  const doc={ActivePage:page,BeginCommandGroup(){},EndCommandGroup(){},Unit:1}
  const host={ActiveDocument:doc,ActiveSelectionRange:collection([]),Documents:{Count:1},ActiveLayer:base,CreateCMYKColor:ink}
- function render(color){
-  new Function('host','alert',engine.replace('__TOOL_REQUEST__','CDRBOX1:audit:0:ground:Q7:'+color))(host,e=>{throw Error(e)})
-  assert.equal(data,'DBSQ7;ground;'+w+';'+h);assert.ok(base.active&&layers[0].placed)
+ function render(color,lock=1){
+  new Function('host','alert',require('fs').readFileSync(__dirname+'/EngineGround.js','utf8').replace('__TOOL_REQUEST__','CDRBOX1:audit:0:ground:Q7:'+color+':'+lock))(host,e=>{throw Error(e)})
+  assert.equal(data,'DBSQ7;ground;'+w+';'+h+';'+lock);assert.ok(base.active&&layers[0].placed)
  }
  return {render,objects,layers}
 }
@@ -76,4 +76,11 @@ test('长方形画板换色不重复创建，保留非工具箱对象',()=>{
  const {render,objects}=groundFixture(400,100);render('C0M40Y20K0');render('C52M8Y0K0')
  assert.equal(objects.length,1);assert.equal(objects[0].ink.CMYKCyan,52);assert.deepEqual(objects[0].bounds,[-50,230,350,130])
  objects[0].Name='art';assert.throws(()=>render('C0M0Y0K0'),/其他对象/);assert.equal(objects.length,1)
+})
+test('底色切换锁定状态时保持单个底色对象',()=>{
+ const {render,objects}=groundFixture(320,240)
+ for(const flag of [1,0,0,1]){
+  render('C10M20Y30K0',flag)
+  assert.equal(objects.length,1);assert.equal(objects[0].Locked,!!flag)
+ }
 })

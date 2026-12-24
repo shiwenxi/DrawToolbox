@@ -57,17 +57,28 @@ static int paperEdge(Photo f,PhotoPixel paper,int start,int end,int a,int b,BOOL
 }
 static InkBox textInk(Photo f,int l,int r,int t,int b,int threshold,double*spacing){
  InkBox box={r,l,b,t};
- int first=0,last=0,count=0;
+ // Isolate the first sustained row of numeral ink from packaging, guards and dust.
+ if(l>=r||t>=b)return box;
+ int start=-1,end=-1,minimum=MAX(2,(r-l)/32);
+ for(int y=t;y<b;y++){
+   int ink=0;for(int x=l;x<r;x++)ink+=inkAt(f,x,y)<threshold;
+   if(ink>=minimum){if(start<0)start=y;end=y+1;}
+   else if(start>=0&&y-end>=1){if(end-start>=4)break;start=end=-1;}
+ }
+ if(start<0||end-start<3)return box;
+ t=start;b=end;box.t=b;box.b=t;
+ int count=0,starts[6]={0},ends[6]={0};
  for(int x=l;x<r;x++){
    int a=b,z=t;
    for(int y=t;y<b;y++)if(inkAt(f,x,y)<threshold){if(a>y)a=y;z=y+1;}
    if(z-a<2)continue;
-   if(!count||x>box.r+1){if(!count)first=x;last=x;count++;}
-   if(count==1)*spacing=(first+x+1)*.5;
+   if(!count||x>box.r){if(count<6)starts[count]=x;count++;}if(count<=6)ends[count-1]=x+1;
+
    if(x<box.l)box.l=x;box.r=x+1;
    if(a<box.t)box.t=a;if(z>box.b)box.b=z;
  }
- *spacing=count==6?((last+box.r)*.5-*spacing)/5:0;
+ *spacing=0;
+ if(count==6)for(int j=0;j<6;j++)*spacing+=(j-2.5)*(starts[j]+ends[j])*.5/17.5;
  return box;
 }
 static NSString*measurePhoto(Photo f,double dx,double dy,NSString*code){
@@ -112,7 +123,15 @@ static NSString*measurePhoto(Photo f,double dx,double dy,NSString*code){
    if(dark<4)break;g++;
  }
  int mid=(t+s)/2;
- PhotoPixel paper=f.p[mid*w+l+(int)(47.5*u)];
+ // A single narrow gap can be gray after antialiasing. Sample many spaces
+ // and take the upper quartile so the bar fringes do not become "paper".
+ PhotoPixel candidates[95];int nc=0;
+ for(int i=0;i<95;i++)if(!bits[i]){
+   PhotoPixel v=f.p[mid*w+l+(int)((i+.5)*u)];
+   int j=nc++;while(j&&candidates[j-1].y>v.y){candidates[j]=candidates[j-1];j--;}
+   candidates[j]=v;
+ }
+ PhotoPixel paper=candidates[nc*3/4];
  int a=t+(s-t)/4,b=s-(s-t)/4;
  int left=paperEdge(f,paper,l-1,p-1,a,b,NO),right=paperEdge(f,paper,r,w-p,a,b,NO);
  int top=paperEdge(f,paper,t-1,p-1,l,r,YES),bottom=paperEdge(f,paper,g,h-p,l,r,YES);
@@ -125,12 +144,13 @@ static NSString*measurePhoto(Photo f,double dx,double dy,NSString*code){
    if(bw<18*u||bh<4||bh*dy<.1)return base;
  }
  int low=fmin(boxes[1].t,boxes[2].t),high=fmax(boxes[1].b,boxes[2].b);
- boxes[0]=textInk(f,left,l-(int)round(.2*u),s,bottom,threshold,&pitch[0]);
+ int firstRight=l-(int)round(.2*u);
+ boxes[0]=textInk(f,MAX(left,l-(int)ceil(16*u)),firstRight,MAX(s,low-2),MIN(bottom,high+2),threshold,&pitch[0]);
  double height=(boxes[1].b-boxes[1].t+boxes[2].b-boxes[2].t)*.5;
  double gap=(boxes[1].t+boxes[2].t)*.5-s;
  if(high-low>height*1.5)return base;
  double spacing=pitch[1]&&pitch[2]?(pitch[1]+pitch[2])*.5:fmax(pitch[1],pitch[2]);
- if(spacing<3*u||spacing>7.99*u)spacing=7*u;
+ if(spacing<2*u||spacing>8*u)spacing=0;
  BOOL first=boxes[0].b-boxes[0].t>=.5*height&&boxes[0].b-boxes[0].t<=1.5*height&&boxes[0].r-boxes[0].l<10*u;
  double lead=first?(l-(boxes[0].l+boxes[0].r)*.5)*dx:0;
  NSString*result=F(@"%@:%.3f:%.3f:%.3f:%.3f",base,height*dy,spacing*dx,gap*dy,lead);

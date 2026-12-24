@@ -1,4 +1,4 @@
-// DRAWBAR 2.15 · macOS · Tracking
+// DRAWBAR 2.16 · macOS · Digit measurement
 // CorelDRAW 2025 / macOS · 工具箱脚本运行时
 (function () {
   var doc, layer, range, shapes = [], started = false, temp = null, oldUnit;
@@ -567,7 +567,7 @@ tool('eanphoto',function(a){
 });
 function readExternal(saved){
   var whole=allBounds(shapes),width=whole.r-whole.l,height=whole.t-whole.b;
-  var bars=[],fonts=[],letters=[],visited=0,frames=[],bitmap=false;
+  var outlines=[],hasNumbers=false,bars=[],fonts=[],letters=[],visited=0,frames=[],bitmap=false;
   function inspect(s,depth){
     if(++visited>1500||depth>15)fail('请只选一个完整条码。');
     var type=Number(s.Type);
@@ -575,6 +575,7 @@ function readExternal(saved){
     if(type===5){bitmap=true;return;}
     if(type===6){
       try{var story=s.Text.Story,f=String(story.Font);var txt=String(story.Text).replace(/\s/g,'');
+        if(/[0-9]/.test(txt))hasNumbers=true;
         if(/^[0-9]{1,6}$/.test(txt)){
           var letter=bounds(s);letter.text=txt;letter.track=Number(story.CharSpacing)||0;
           letters.push(letter);
@@ -583,7 +584,8 @@ function readExternal(saved){
     }
     function add(b){
       var w=b.r-b.l,h=b.t-b.b;
-      if(w>0&&(saved?(w<width*.4):(h>=height*.30&&h>w*2&&w<width*.06)))bars.push(b);
+      if(w>0&&h>=height*.28&&h>w*2&&w<width*.06)bars.push(b);
+      else if(w>0&&h>0&&w<width*.09&&h<height*.35)outlines.push(b);
       if(w>=width*.8&&h>=height*.8)frames.push(b);
     }
     if(type===3){
@@ -616,7 +618,18 @@ function readExternal(saved){
   if(fonts.length===1&&fonts[0].length<=128)for(var i=0;i<fonts[0].length;i++)font+=('000'+fonts[0].charCodeAt(i).toString(16).toUpperCase()).slice(-4);
   var frame=frames.length===1?frames[0]:whole;
   var sizes=[h,s,first.l-frame.l,frame.r-last.r,frame.t-top,top-h-frame.b];
-  var dims=[],runs=[],token='';
+  var dims=[],runs=[],token='',pitch=0;
+  // Merge counters (e.g. both holes in an 8) with their outer contour.
+  if(!letters.length&&outlines.length){
+    outlines.sort(function(a,b){return a.l-b.l;});
+    outlines.forEach(function(v){
+      if(v.t>top-s+unit*.12||v.b<frame.b-.01||v.t-v.b<.2*unit)return;
+      var q=letters[letters.length-1];
+      if(q&&v.l<q.r-.001){
+        q.r=Math.max(q.r,v.r);q.t=Math.max(q.t,v.t);q.b=Math.min(q.b,v.b);
+      }else{v.text='0';letters.push(v);}
+    });
+  }
   letters.sort(function(a,b){return a.l-b.l;});
   if(letters.length===3&&letters[0].text.length===1&&letters[1].text.length===6&&letters[2].text.length===6){
     runs=letters.map(function(r){return [(r.l+r.r)/2-first.l,r.r-r.l,r.t-r.b,top-s-r.t,r.track];});
@@ -628,14 +641,36 @@ function readExternal(saved){
     function mid(a){return a.sort(function(x,y){return x-y;})[6];}
     var lead=first.l-(letters[0].l+letters[0].r)/2;
     if(lead>0&&mid(gaps)>=-.001){
-      var letterWidth=mid(widths);
+      var letterWidth=mid(widths),steps=[];
+      for(var j=2;j<13;j++)if(j!==7)steps.push((letters[j].l+letters[j].r-letters[j-1].l-letters[j-1].r)/2);
+      steps.sort(function(a,b){return a-b;});
+      pitch=(steps[4]+steps[5])/2;
+      if(pitch>0&&pitch<=8*unit){
+        function group(lo,hi){
+          var L=letters[lo].l,R=letters[hi].r,T=-Infinity,B=Infinity;
+          for(var k=lo;k<=hi;k++){T=Math.max(T,letters[k].t);B=Math.min(B,letters[k].b);}
+          return [(L+R)/2-first.l,R-L,T-B,Math.max(0,top-s-T),0];
+        }
+        runs=[group(0,0),group(1,6),group(7,12)];
+      }
       dims=[mid(heights),letterWidth,Math.max(0,mid(gaps)),lead].map(function(v){return v.toFixed(3);});
     }
   }
   if(runs.length){
     var firstRun=runs[0],main=runs[1];
-    dims=[main[2],Math.min(firstRun[1],7*unit),Math.max(0,main[3]),Math.max(0,-firstRun[0])].map(function(v){return v.toFixed(3);});
+    if(!pitch){
+      pitch=(main[1]+runs[2][1]-2*firstRun[1])/10;
+      if(saved&&saved.length>=14&&Number(saved[8])>0&&/^[AC]$/.test(saved[saved.length-1])){
+        var requested=Number(saved[10])?Number(saved[10])*unit/Number(saved[8]):7*unit;
+        if(Math.abs(requested-pitch)<unit*.6)pitch=requested;
+      }
+    }
+    if(!(pitch>0&&pitch<=8*unit))pitch=0;
+    dims=[(main[2]+runs[2][2])/2,pitch,Math.max(0,main[3]),Math.max(0,-firstRun[0])].map(function(v){return v.toFixed(3);});
     token=packText(runs);
+  }
+  if(!dims.length&&(hasNumbers||outlines.length)){
+    eanReply(['DBIMG',externalID(),width.toFixed(5),height.toFixed(5)].join(':'));return;
   }
   var data=[saved?'EAN13':'DBEXT',code].concat(sizes.map(function(n){return Math.max(0,n).toFixed(3);}),[font||(saved?saved[7]:'NONE'),unit.toFixed(6)]);
   if(!saved)data.push(frames.length===1?'BOX':'BOUNDS');

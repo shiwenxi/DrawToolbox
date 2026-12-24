@@ -129,7 +129,9 @@ test('缩放 150% 后读取并换号，三段文字保留实测尺寸位置',()=
  }
  const data=draw('eanread',[g]).clip.split(':')
  assert.deepEqual(data.slice(2,8),['30.000','27.000','6.000','3.000','3.000','3.000'])
- assert.deepEqual(data.slice(9,14),['0.495000','4.125','2.750','0.495','3.000'])
+ // The second numeric field is the centre pitch, not the width of the first digit.
+ const pitch=((original.shapes[32].SizeWidth-original.shapes[31].SizeWidth)*1.5/5).toFixed(3)
+ assert.deepEqual(data.slice(9,14),['0.495000','4.125',pitch,'0.495','3.000'])
  assert.match(data[14],/^B[A-F0-9]{90}$/)
  const updated=draw('ean:edit:4006381333931:'+data.slice(2).join(':'),[g])
  assert.deepEqual(updated.alerts,[])
@@ -150,4 +152,17 @@ test('单独调字距只改变两组文字的 tracking，首位及字号不变',
    assert.ok(a.shapes[i].Text.Story.CharSpacing<b.shapes[i].Text.Story.CharSpacing)
    assert.ok(Math.abs(b.shapes[i].SizeWidth-a.shapes[i].SizeWidth-1.5)<.05)
  }
+})
+test('转曲数字合并内孔，读取字高和两组中心间距',()=>{
+ const src=draw('ean:new:'+args(demo,'20:18:4:2:2:2')+':0.330000:1.800:1.920:0.330:2:A')
+ const raw=src.shapes.slice(0,31).map(v=>({Type:1,LeftX:v.l,RightX:v.r,TopY:v.t,BottomY:v.b,CreateSelection(){},AddToSelection(){}}))
+ const paths=[],first=raw[1].LeftX,baseline=raw[1].TopY-18-.33
+ for(let i=0;i<13;i++){
+  const mid=first+(i?(i<=6?24:71)*.33+((i-1)%6-2.5)*1.92:-2)
+  for(const margin of [0,.2])paths.push({Closed:true,BoundingBox:{x:mid-.55+margin,y:baseline-1.8+margin,Width:1.1-2*margin,Height:1.8-2*margin}})
+ }
+ raw.push({Type:3,Curve:{SubPaths:{Count:paths.length,Item(i){return paths[i-1]}}},LeftX:first-3,RightX:first+30,TopY:baseline,BottomY:baseline-1.8,CreateSelection(){},AddToSelection(){}})
+ const s=draw('eanread',raw).clip.split(':')
+ assert.deepEqual(s.slice(11,15),['1.800','1.920','0.330','2.000'])
+ assert.match(s[15],/^B[A-F0-9]{90}$/)
 })

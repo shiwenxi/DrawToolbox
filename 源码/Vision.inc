@@ -52,12 +52,10 @@ static NSString*scanImage(NSData*data){
  }
  return found.count>1?@"MULTI":found.count?found[0]:nil;
 }
-static NSData*eanImage(NSPasteboard*p){
- NSArray*types=@[@"public.png",@"public.tiff",@"com.adobe.pdf",@"public.jpeg"];
- for(int i=0;i<types.count;i++){
-   NSData*data=[p dataForType:types[i]];if(!data.length||data.length>64000000)continue;
+static NSData*flattenEAN(NSData*data){
+ if(!data.length||data.length>64000000)return nil;
    NSImage*image=[[NSImage alloc]initWithData:data];NSSize size=[image size];
-   if(!(size.width>0&&size.height>0))continue;
+   if(!(size.width>0&&size.height>0))return nil;
    double ratio=800/fmax(size.width,size.height);
    double w=round(size.width*ratio),h=round(size.height*ratio);
    NSImage*flat=[[NSImage alloc]initWithSize:(NSSize){w+120,h+120}];
@@ -65,6 +63,12 @@ static NSData*eanImage(NSPasteboard*p){
    [[NSBezierPath bezierPathWithRoundedRect:RECT(0,0,w+120,h+120) xRadius:0 yRadius:0]fill];
    [image drawInRect:RECT(60,60,w,h)];[flat unlockFocus];
    return [flat TIFFRepresentation];
+}
+static NSData*eanImage(NSPasteboard*p){
+ NSArray*types=@[@"public.png",@"public.tiff",@"com.adobe.pdf",@"public.jpeg"];
+ for(int i=0;i<types.count;i++){
+   NSData*data=[p dataForType:types[i]];if(!data.length||data.length>64000000)continue;
+   NSData*flat=flattenEAN(data);if(flat)return flat;
  }
  return nil;
 }

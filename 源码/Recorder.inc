@@ -1,10 +1,10 @@
 - (void)refreshRecorder{
  NSString*shown=keyName(candidateKey?:savedKey());
  NSString*text=recording&&!candidateKey?@"请按下快捷键…":shown;
- paint(recordButton,text,recording?@"193E37":@"171D20",recording?mint:white,15);
+ paint(recordButton,text,recording?@"CDE7DB":@"F0F6F2",recording?mint:white,15);
  recordButton.layer.borderWidth=recording?1.5:1;
- recordButton.layer.borderColor=C(recording?mint:@"566065").CGColor;
- paint(confirmButton,queuedKey?@"取消":@"确定",queuedKey?cell:mint,queuedKey?white:@"102D25",13);
+ recordButton.layer.borderColor=uiColor(recording?mint:@"ABCABA").CGColor;
+ paint(confirmButton,queuedKey?@"取消":@"确定",queuedKey?cell:mint,queuedKey?white:@"FFFFFF",13);
  paint(modeButton,F(@"切换模式（%@ / 手动）",keyName(savedKey())),cell,white,13);
  if(queuedKey)recordHint.stringValue=@"等待 CDR 退出后应用，请保持工具箱打开。";
  else if(recording)recordHint.stringValue=candidateKey?@"可重新按键，点「确定」保存，Esc 取消。":@"请按组合键或 F 键，按 Esc 取消。";

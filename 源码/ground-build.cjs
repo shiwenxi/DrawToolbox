@@ -1,0 +1,7 @@
+const fs=require('fs'),read=p=>fs.readFileSync(p,'utf8')
+const handler=read('modules/audit.js').split('\n').find(line=>line.includes('if(op==="ground")'))
+const engine=read('Engine411.js').replace('2.15 · macOS · Tracking','2.27 · macOS · Ground')
+ .replace(/function pageGround[\s\S]*?(?=\nvar eanLeft)/,()=>read('modules/background.js'))
+ .replace(/^  if\(op==="ground"\).*$/m,()=>handler)
+if(!handler||!engine.includes(handler)||!engine.includes('pageGround(page,code,lock)'))throw Error('Missing ground handler')
+fs.writeFileSync('EngineGround.js',engine)

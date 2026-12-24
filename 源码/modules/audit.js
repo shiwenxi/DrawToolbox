@@ -6,7 +6,7 @@ tool('audit',function(a){
   function send(data){
     try{makeTemp('DBS'+token+';'+data).Copy();}finally{cleanup();}
   }
-  if(op==="ground"){var size=pageGround(active,a[3]);send("ground;"+size.join(";"));return;}
+  if(op==="ground"){var lock=a[4]!=="0",size=pageGround(active,a[3],lock);send("ground;"+size.join(";")+";"+(lock?"1":"0"));return;}
   if(op==='cards'){
     var inks=a.slice(3).map(processInk);
     if(!inks.length||inks.length>6)fail('请选择有颜色的列表页。');

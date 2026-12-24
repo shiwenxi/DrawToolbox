@@ -22,16 +22,20 @@
  Surface*body=[[Surface alloc]initWithFrame:RECT(0,73,352,494)];[colorView addSubview:body];
  seedView=[[Surface alloc]initWithFrame:RECT(0,0,352,50)];[body addSubview:seedView];
  pageView=[[Surface alloc]initWithFrame:RECT(0,0,352,50)];[body addSubview:pageView];
- pageLabel=label(pageView,@"",RECT(16,16,187,20),12,soft,.2);
- key(pageView,RECT(207,10,62,31),@"上一页",nil,self,@selector(previousPage:),cell,white);
- key(pageView,RECT(274,10,62,31),@"下一页",nil,self,@selector(nextPage:),cell,white);
+ pageLabel=label(pageView,@"",RECT(16,16,102,20),11,soft,.2);
+ key(pageView,RECT(120,10,47,31),@"上页",nil,self,@selector(previousPage:),cell,white);
+ key(pageView,RECT(172,10,47,31),@"下页",nil,self,@selector(nextPage:),cell,white);
  Surface*v=seedView;
- label(v,@"主色",RECT(16,16,48,20),13,white,.3);
- seedKey=proofButton(v,RECT(57,10,44,32),self,@selector(well:));[seedKey setAccessibilityLabel:@"打开系统调色板"];
- seedEntry=entry(v,RECT(109,10,98,32),bookCode(seedPlate,1),self,@selector(search:));
+ label(v,@"主色",RECT(16,16,29,20),12,white,.3);
+ seedKey=proofButton(v,RECT(44,10,23,32),self,@selector(well:));[seedKey setAccessibilityLabel:@"打开系统调色板"];
+ seedEntry=entry(v,RECT(70,10,114,32),bookCode(seedPlate,1),self,@selector(search:));
  seedEntry.font=[NSFont monospacedSystemFontOfSize:10 weight:.2];seedEntry.toolTip=@"按 C/M/Y/K 顺序输入百分比，例如 0/51/29/25";
- key(v,RECT(213,10,55,32),@"吸色",nil,self,@selector(sample:),cell,white);
- key(v,RECT(274,10,62,32),@"查色",nil,self,@selector(search:),mint,@"102D25");
+ NSButton*obj=key(body,RECT(188,10,64,32),@"取对象色",nil,self,@selector(pickObject:),cell,white);
+ obj.toolTip=@"读取选中对象的颜色并自动查色，CDR 会使用剪贴板";
+ NSButton*drop=key(body,RECT(256,10,38,32),@"吸色",nil,self,@selector(sample:),cell,white);
+ drop.toolTip=@"吸取屏幕颜色并自动查色";
+ key(v,RECT(298,10,38,32),@"查色",nil,self,@selector(search:),mint,@"FFFFFF");
+ objectColorKey=obj;sampleColorKey=drop;
  v=body;
  for(int j=0;j<4;j++){
    double y=55+j*72;
@@ -44,11 +48,11 @@
  rule(v,348);
  choiceBtn=proofButton(v,RECT(16,361,106,30),self,@selector(copyPlate:));choiceBtn.toolTip=@"复制当前 CMYK 数值";
  chosenLabel=label(v,@"",RECT(128,367,205,19),12,soft,.14);
- key(v,RECT(16,403,155,34),@"填充选中图形",nil,self,@selector(fill:),mint,@"102D25");
- key(v,RECT(179,403,157,34),@"插入本组色卡",nil,self,@selector(insertPalette:),cell,white);
- key(v,RECT(16,447,93,31),@"取对象色",nil,self,@selector(pickObject:),cell,white).toolTip=@"从 CDR 选中对象读取四色值，会替换剪贴板内容";
- key(v,RECT(114,447,108,31),@"用选色作主色",nil,self,@selector(reseed:),cell,white);
- key(v,RECT(227,447,109,31),@"SVG（RGB）",nil,self,@selector(svg:),cell,white);
+ NSButton*fillKey=key(v,RECT(16,399,320,42),@"填充选中图形",nil,self,@selector(fill:),mint,@"FFFFFF");
+ paint(fillKey,@"填充选中图形",mint,@"FFFFFF",15);
+ key(v,RECT(16,449,109,32),@"插入本组色卡",nil,self,@selector(insertPalette:),cell,white);
+ key(v,RECT(131,449,109,32),@"用选色作主色",nil,self,@selector(reseed:),cell,white);
+ key(v,RECT(246,449,90,32),@"SVG（RGB）",nil,self,@selector(svg:),cell,white);
  [self setMainInk:seedPlate];
 }
 - (void)well:(id)sender{
@@ -65,7 +69,7 @@
    if(c){
      Ink4 v;
      if(sampledInk(c,self->pressSpace,&v)){
-       [self setMainInk:v];[self message:F(@"屏幕吸色 · %@",bookCode(v,2))];
+       [self setMainInk:v];[self message:F(@"已按屏幕颜色更新配色 · %@",bookCode(v,2))];
      }else [self message:@"无法转换吸取的颜色，请检查 ICC 配置。"];
    }
    self->sampler=nil;
@@ -99,10 +103,13 @@
  chosenLabel.toolTip=F(@"%@ · CMYK 百分比",[self rowName:(int)selectedRow]);
 }
 - (void)loadPage{
+ objectColorKey.frame=library?RECT(224,10,67,32):RECT(188,10,64,32);
+ sampleColorKey.frame=library?RECT(296,10,40,32):RECT(256,10,38,32);
+ [self layoutTools];
  seedView.hidden=library!=0;pageView.hidden=library==0;
  selectedRow=0;selectedIndex=0;
- for(int i=0;i<5;i++)paint(libraries[i],libraryNames()[i],i==library?mint:cell,i==library?@"102D25":white,12);
- if(library)pageLabel.stringValue=F(@"%@    ·    第 %ld / 3 页",libraryNames()[library],(long)pageFor[library]+1);
+ for(int i=0;i<5;i++)paint(libraries[i],libraryNames()[i],i==library?mint:cell,i==library?@"FFFFFF":white,12);
+ if(library)pageLabel.stringValue=F(@"%@ · %ld/3",libraryNames()[library],(long)pageFor[library]+1);
  for(int j=0;j<4;j++){
    NSArray*local=library?nil:fallback(seed,j);
    for(int i=0;i<5;i++)plates[j][i]=library?books[library-1][pageFor[library]*4+j].inks[i]:(i==0?seedPlate:localInk(local[i]));
@@ -148,7 +155,7 @@
    NSString*value=[p stringForType:@"public.utf8-plain-text"];Ink4 v;
    if(readInk(value,&v)){
      if(mixPicking){mixPicking=NO;[self showMix:v];[self message:@"已读入对象色，选区改变后需要重新统计。"];return;}
-     [self setMainInk:v];if(mode==2)[self message:F(@"对象取色 · %@",bookCode(v,2))];return;
+     [self setMainInk:v];if(mode==2)[self message:F(@"已按对象颜色更新配色 · %@",bookCode(v,2))];return;
    }
  }
  if(n<=0){if(mode==2||mixPicking)[self message:@"未收到对象颜色，请确认选中单个纯色图形。"];return;}
