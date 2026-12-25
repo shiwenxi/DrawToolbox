@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.shiwenxi.drawbar.v4</string>
-<key>CFBundleName</key><string>绘图工具箱 4</string>
-<key>CFBundleDisplayName</key><string>绘图工具箱 4</string>
-<key>CFBundleShortVersionString</key><string>4.6.13</string>
-<key>CFBundleVersion</key><string>4613</string>
+<key>CFBundleIdentifier</key><string>com.shiwenxi.drawbar.v4.trial4615</string>
+<key>CFBundleName</key><string>绘图工具箱 4.6.15 试用版</string>
+<key>CFBundleDisplayName</key><string>绘图工具箱 4.6.15 试用版</string>
+<key>CFBundleShortVersionString</key><string>4.6.15</string>
+<key>CFBundleVersion</key><string>4615</string>
 <key>CFBundleExecutable</key><string>DrawBar</string>
 <key>CFBundleIconFile</key><string>Toolbox</string>
 <key>CFBundlePackageType</key><string>APPL</string>

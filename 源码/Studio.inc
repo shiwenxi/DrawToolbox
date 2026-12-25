@@ -56,8 +56,17 @@
  if(hostKind!=3||!hostApp||mode!=18||busy){[self studioNote:@"请切换至 Photoshop 并等待当前操作完成"];return;}
  int pid=hostApp.processIdentifier;busy=YES;
  NSString*file=[NSTemporaryDirectory() stringByAppendingPathComponent:F(@"DB-%@.png",NSUUID.UUID.UUIDString)];
- NSString*r=[self runPress:@{@"ps":@YES,@"action":@"capture",@"path":file}];
- if(![r hasPrefix:@"SOURCE:"]){busy=NO;[self studioNote:r];return;}
+ NSString*r=[[self runPress:@{@"ps":@YES,@"action":@"capture",@"path":file}] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+ if(![r hasPrefix:@"SOURCE:"]){busy=NO;[NSFileManager.defaultManager removeItemAtPath:file error:nil];[self studioNote:r];return;}
+ NSArray*source=[r componentsSeparatedByString:@":"];
+ NSCharacterSet*nonDigits=[NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet;
+ BOOL (^validNumber)(NSString*)=^BOOL(NSString*v){return v.length&&v.length<=18&&![v hasPrefix:@"0"]&&[v rangeOfCharacterFromSet:nonDigits].location==NSNotFound;};
+ if(source.count!=4||!validNumber(source[1])||!validNumber(source[2])||!validNumber(source[3])){
+  busy=NO;[NSFileManager.defaultManager removeItemAtPath:file error:nil];[self studioNote:@"未能确认原稿文档 ID 或画布尺寸，请重新生成"];return;
+ }
+ NSString*sourceID=source[1];
+ long long sourceW=[source[2] longLongValue],sourceH=[source[3] longLongValue];
+ if(sourceW<1||sourceH<1||sourceW>85000000/sourceH){busy=NO;[NSFileManager.defaultManager removeItemAtPath:file error:nil];[self studioNote:@"原稿像素尺寸无效或过大，请重新生成"];return;}
  NSString*kind=m[@"kind"],*channel=[kind isEqual:@"oil"]?@"W2":@"W1";
  int black=[kind isEqual:@"solo"]?[m[@"black"] intValue]:-1,grow=[m[@"grow"] intValue];
  [self message:@"正在计算全分辨率覆盖区域…"];
@@ -67,13 +76,14 @@
    self->busy=NO;[self route:nil];
    if(!d)[self studioNote:@"图像为空或无法计算，请检查透明图层与扩缩边。"];
    else if(pid!=self->hostApp.processIdentifier||self->mode!=18)[self message:@"已切换目标，未写入专色通道。"];
+   else if([d[@"pw"] longLongValue]!=sourceW||[d[@"ph"] longLongValue]!=sourceH)[self studioNote:F(@"遮罩尺寸 %@×%@ px 与原稿 %lld×%lld px 不一致，未生成。",d[@"pw"],d[@"ph"],sourceW,sourceH)];
    else{
     NSString*summary=F(@"%@ · 覆盖 %.2f%% · 深色表示有墨",channel,[d[@"percent"]doubleValue]);
     [self studioImage:[[NSImage alloc]initWithContentsOfFile:file] key:@"mask" name:summary];
     if([m[@"preview"]boolValue])[self message:summary];
     else if(![d[@"percent"]doubleValue])[self studioNote:@"覆盖为空，未写入通道。"];
     else{
-     self->busy=YES;NSString*result=[self runPress:@{@"ps":@YES,@"action":@"channel",@"path":file,@"channel":channel,@"solo":@([kind isEqual:@"solo"]),@"pw":d[@"pw"],@"ph":d[@"ph"],@"sourceID":[r substringFromIndex:7]}];
+     self->busy=YES;NSString*result=[self runPress:@{@"ps":@YES,@"action":@"channel",@"path":file,@"channel":channel,@"solo":@([kind isEqual:@"solo"]),@"pw":d[@"pw"],@"ph":d[@"ph"],@"sourceID":sourceID,@"sourceW":@(sourceW),@"sourceH":@(sourceH)}];
      self->busy=NO;[self studioNote:result];
     }
    }

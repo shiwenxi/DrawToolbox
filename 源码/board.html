@@ -102,6 +102,23 @@ body.sizing:not(.large) #viewport{height:95px}
 #extra .bandChoice{flex:none}
 #extra input[type=number]{min-width:38px}
 #extra{white-space:nowrap}
+#kitBar,#softBar{gap:4px;margin:2px 0}
+#kitBar label,#softBar label{flex:none;cursor:pointer}
+#kitHint,#softHint{margin-left:auto;min-width:0;text-align:right}
+#kitRows{max-height:88px;overflow:auto;background:var(--wash);border-radius:6px;padding:2px 5px;margin:3px 0;scrollbar-width:thin}
+.kitRow{display:flex;align-items:center;gap:5px;white-space:nowrap;min-height:28px;border-bottom:1px solid var(--edge)}
+.kitRow:last-child{border-bottom:0}
+.kitRow b{font-size:11px;min-width:37px}
+.kitRow label{flex:0 0 auto;display:flex;flex-direction:row;align-items:center;gap:2px}
+.kitRow .kitMax{width:48px;height:23px}
+.kitChoice{width:43px;height:23px;padding:0 1px;font-size:11px}
+#list.kitted .row,#list.kitted .partHead{grid-template-columns:20px minmax(0,1fr) 39px 28px 43px 21px;column-gap:3px}
+#list.kitted.grouped .row,#list.kitted.grouped .partHead{grid-template-columns:18px minmax(0,1fr) 33px 23px 38px 38px 21px;column-gap:2px}
+#list.kitted input[type=number]{width:33px}
+#list.kitted.grouped .bandChoice,#list.kitted.grouped .kitChoice{width:38px}
+#kitRows[hidden],#softBar[hidden]{display:none}
+#fillLabel.kitFill{color:var(--accent)}
+
 @media(min-height:660px){body:not(.large) #viewport{height:max(112px,calc(100vh - 580px))}}
 </style>
 <header><b>智能拼板</b><select id=presets><option>常用规格</option></select><button id=save>保存规格</button><button id=del disabled>删除规格</button></header>
@@ -113,8 +130,11 @@ body.sizing:not(.large) #viewport{height:95px}
 <div id=cuts><button data-mode=auto>自动推荐</button><button data-mode=roll>滚刀直通</button><button data-mode=two>二次裁切</button><button data-mode=multi>多道裁切</button></div>
 <article><header><b>每套零件</b><button id=add>＋ 读取选中对象</button><button id=clear>清空</button></header>
 <section id=bandBar><input type=checkbox id=bands><label for=bands>按底色分区</label><small id=bandHint></small></section>
+<section id=softBar hidden><input type=checkbox id=softBand><label for=softBand>中间柔性穿插</label><small id=softHint></small></section>
+<section id=kitBar><input type=checkbox id=kitMode><label for=kitMode>独立套组 / 套数上限</label><small id=kitHint>勾选后给零件分套</small></section>
+<div id=kitRows hidden></div>
 <div id=list></div>
-<section><input type=checkbox id=fill checked><label for=fill style="flex:none;cursor:pointer">自动补满</label><input type=checkbox id=use><label for=use style="flex:none;cursor:pointer" title="优先放指定补件，再补主件">指定补件</label><button id=pick style="margin-left:auto">读取补件</button></section>
+<section><input type=checkbox id=fill checked><label id=fillLabel for=fill style="flex:none;cursor:pointer">自动补满</label><input type=checkbox id=use><label for=use style="flex:none;cursor:pointer" title="优先放指定补件，再补主件">指定补件</label><button id=pick style="margin-left:auto">读取补件</button></section>
 <section id=extra><input type=number id=ew placeholder=宽>×<input type=number id=eh placeholder=高><input type=checkbox id=turn>可转 90°<small id=source>尺寸框</small></section></article>
 <section><button class=main id=calc>计算拼板</button><button class=main id=make disabled>生成拼板</button></section>
 <div id=tools><button id=prev>← 上一方案</button><b id=number></b><button id=forward>下一方案 →</button><button id=minus>−</button><button id=fit>适应窗口</button><button id=plus>＋</button><button id=back>返回拼板</button></div>
@@ -146,9 +166,9 @@ function paintModes(){
   btn.replaceChildren(document.createTextNode(cutNames[k]))
   if(comparison){
    let detail=document.createElement('span')
-   detail.textContent=k==='auto'?(comparison.winner?'选 '+cutNames[comparison.winner.mode]:'无可用方案'):row.n?row.n+'套 '+row.percent.toFixed(1)+'%':'放不下'
+   detail.textContent=k==='auto'?(comparison.winner?'选 '+cutNames[comparison.winner.mode]:'无可用方案'):row.n?row.n+($('kitMode').checked?'套合计 ':'套 ')+row.percent.toFixed(1)+'%':'放不下'
    btn.append(detail);if(detail.textContent.length>10)detail.className='longDetail'
-   if(k==='auto')btn.title='比较各方式的最高套数，同套数优先少工序';if(row?.best)btn.title=cutNames[k]+' · '+row.best.s.w/1000+' × '+row.best.s.h/1000+' mm · 含补件的总占板率'
+   if(k==='auto')btn.title=$('kitMode').checked?'优先兼顾各套，再排足有限套，同成绩优先少工序':'比较各方式的最高套数，同套数优先少工序';if(row?.best)btn.title=cutNames[k]+' · '+row.best.s.w/1000+' × '+row.best.s.h/1000+' mm · 含补件的总占板率'
   }else btn.title=({auto:'三种方式一起算，同套数优先少工序',roll:'沿咬口方向整板直通',two:'沿咬口分条，再横切各条，允许横竖混排',multi:'分区反复横切、纵切'})[k]
  }
  showFeed()
@@ -202,7 +222,45 @@ function chooseSize(i){
  $('adopt').disabled=false;draw()
 }
 function reset(msg,stayOpen=false){comparison=null;activeCut='';showMargins();paintModes();$('next').textContent='换方案';plans=[];picks=[];$('picks').replaceChildren();$('adopt').disabled=true;$('make').disabled=$('next').disabled=true;$('msg').textContent=msg||'参数已更新，请重新计算';$('counts').textContent='外接矩形 · 直切排布 · 橙色为补件';$('map').replaceChildren();$('viewport').classList.remove('ready');if(enlarged&&!stayOpen)post('shrink')}
-let spareBand=0,manualBands=false
+let spareBand=0,manualBands=false,kitLimits={}
+const kitName=id=>'套'+id
+function kitText(a){return a.kitSets?Object.entries(a.kitSets).map(([id,q])=>kitName(id)+' '+q+'套').join(' · '):a.n+' 套'}
+function activeKits(){return [...new Set(parts.map(p=>p.kitId||1))].sort((a,b)=>a-b)}
+function kitPicker(p){
+ const el=document.createElement('select');el.className='kitChoice';el.title='一个零件只能属于一个套组；同套组按每套件数配平'
+ for(let j=1;j<=8;j++)el.add(new Option(kitName(j),j))
+ el.value=p.kitId||1
+ el.oninput=()=>{p.kitId=+el.value;renderKitRows()}
+ return el
+}
+function renderKitRows(){
+ const active=$('kitMode').checked,ids=activeKits()
+ $('kitRows').hidden=!active||!ids.length;$('kitRows').replaceChildren()
+ $('kitHint').textContent=active?(ids.length?ids.length+' 组 · 优先兼顾有限套':'先读取零件，再分套'):'勾选后给零件分套'
+ $('fill').disabled=active;$('fillLabel').textContent=active?'主件按完整套配平':'自动补满'
+ $('fillLabel').classList.toggle('kitFill',active)
+ $('fillLabel').title=active?'独立套组模式禁止单件散补，指定补件仍可使用':''
+ if(!active)return
+ for(const id of ids){
+  const k=kitLimits[id]??(kitLimits[id]={unlimited:true,max:'2'})
+  const row=document.createElement('div');row.className='kitRow'
+  const title=document.createElement('b');title.textContent=kitName(id)+' · '+parts.filter(p=>(p.kitId||1)===id).length+' 种'
+  const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.className='kitUnlimited';box.checked=k.unlimited
+  label.append(box,document.createTextNode('无上限'))
+  const max=document.createElement('input');max.type='number';max.min='1';max.step='1';max.className='kitMax';max.value=k.max;max.disabled=k.unlimited;max.title='本套组最多排多少完整套'
+  box.oninput=()=>{k.unlimited=box.checked;max.disabled=box.checked}
+  max.oninput=()=>{k.max=max.value}
+  row.append(title,label,document.createTextNode('上限'),max,document.createTextNode('套'));$('kitRows').append(row)
+ }
+}
+function updateSoft(){
+ const on=$('bands').checked,chosen=new Set(parts.map(p=>p.band).filter(Boolean))
+ if($('use').checked&&spareBand)chosen.add(spareBand)
+ $('softBar').hidden=!on
+ $('softBand').disabled=chosen.size!==2
+ $('softHint').textContent=chosen.size===2?'两色交界 · ≤板幅30%':'仅两种底色时可用'
+}
+
 function groupPicker(band,update){
  const el=document.createElement('select')
  el.className='bandChoice';el.title='同底色选同一组，可换方案对调两边，色条仅供参考'
@@ -210,7 +268,7 @@ function groupPicker(band,update){
  for(let j=1;j<=9;j++)el.add(new Option(j,j))
  el.value=band||0
  function paint(){el.style.setProperty('--group',+el.value?groupColor(+el.value):'#bbb')}
- el.oninput=()=>{update(+el.value);document.querySelectorAll('.bandChoice').forEach(x=>x.style.setProperty('--group',+x.value?groupColor(+x.value):'#bbb'))}
+ el.oninput=()=>{update(+el.value);document.querySelectorAll('.bandChoice').forEach(x=>x.style.setProperty('--group',+x.value?groupColor(+x.value):'#bbb'));updateSoft()}
  paint();return el
 }
 function groupColor(n){
@@ -224,21 +282,23 @@ function contrast(hex){
  return rgb[0]*.299+rgb[1]*.587+rgb[2]*.114>150?'#182423':'white'
 }
 function render(){
- const grouped=$('bands').checked
- $('list').classList.toggle('grouped',grouped)
+ const grouped=$('bands').checked,kitted=$('kitMode').checked
+ $('list').classList.toggle('grouped',grouped);$('list').classList.toggle('kitted',kitted)
  $('extra').querySelector('.bandChoice')?.remove()
  if(grouped)$('extra').append(groupPicker(spareBand,x=>spareBand=x))
- $('list').innerHTML=parts.length?'<small class=partHead>'+(grouped?'<span>号</span><span>外框尺寸</span><span>件数</span><span>90°</span><span>色组</span>':'<span>编号</span><span>外框尺寸</span><span>每套件数</span><span>转 90°</span>')+'</small>':'<small>逐个添加图形、群组或 PS 活动图层</small>'
+ $('list').innerHTML=parts.length?'<small class=partHead><span>号</span><span>外框尺寸</span><span>'+(grouped||kitted?'件数':'每套件数')+'</span><span>'+(grouped||kitted?'90°':'转 90°')+'</span>'+(grouped?'<span>色组</span>':'')+(kitted?'<span>套组</span>':'')+'</small>':'<small>逐个添加图形、群组或 PS 活动图层</small>'
  parts.forEach((p,i)=>{
  let row=document.createElement('div');row.className='row'
  row.innerHTML='<b style="color:'+colors[i]+'">'+String.fromCharCode(65+i)+'</b><span>'+p.w/1000+' × '+p.h/1000+'</span><input type=number min=1 value='+p.n+'><input type=checkbox '+(p.rot?'checked':'')+'><button>×</button>'
  row.children[1].title=row.children[1].textContent;row.children[2].oninput=e=>p.n=+e.target.value;row.children[3].onchange=e=>p.rot=e.target.checked;row.lastChild.onclick=()=>{parts.splice(i,1);render();reset()}
  if(grouped)row.insertBefore(groupPicker(p.band,x=>p.band=x),row.lastChild)
+ if(kitted)row.insertBefore(kitPicker(p),row.lastChild)
  $('list').append(row)
  })
  $('source').textContent=spare?'原图':'尺寸框';$('extra').style.display=$('use').checked?'flex':'none'
+ renderKitRows();updateSoft()
 }
-function clearAll(){if(!manualBands)$('bands').checked=false;spareBand=0;parts=[];doc='';spare=null;$('use').checked=false;render();reset('请从当前文件读取零件')}
+function clearAll(){if(!manualBands)$('bands').checked=false;spareBand=0;parts=[];doc='';spare=null;kitLimits={};$('kitMode').checked=false;$('softBand').checked=false;$('use').checked=false;render();reset('请从当前文件读取零件')}
 function receive(data){
  const match=String(data).replace(/[\x00\ufeff]/g,'').trim().match(/^DBBOARD:(sheet|extra|read):(\d+):([0-9a-f]+):(\d+):(\d+)(?::([A-Z0-9]+))?$/i)
  if(!match||!(+match[4]>0&&+match[5]>0))return reset('尺寸读取失败，请重新选取一个图形或群组')
@@ -248,14 +308,14 @@ function receive(data){
   return reset('已读取铁皮长宽 '+$('w').value+' × '+$('h').value+' mm')
  }
  if((parts.length||spare)&&doc!==key)return reset('来源文件不同，请返回原文件或清空重取')
- doc=key;let p={id,w:+width,h:+height,n:1,rot:false,ink:match[6],band:0}
+ doc=key;let p={id,w:+width,h:+height,n:1,rot:false,ink:match[6],band:0,kitId:1}
  if(p.ink){
   let known=parts.slice()
   if(spare&&role!=='extra')known.push({...spare,band:spareBand})
   p.band=known.find(o=>o.ink===p.ink&&o.band)?.band||[1,2,3,4,5,6,7,8,9].find(n=>!known.some(o=>o.band===n))
  }
  if(role==='extra'){spareBand=p.band;spare=p;$('use').checked=true;$('ew').value=p.w/1000;$('eh').value=p.h/1000}
- else if(parts.length>=8)return reset('每套最多 8 种零件')
+ else if(parts.length>=8)return reset('所有套组合计最多 8 种零件')
  else parts.push(p)
  if(!manualBands&&new Set(parts.map(q=>q.ink).filter(Boolean)).size>1)$('bands').checked=true
  render();$('list').scrollTop=$('list').scrollHeight;reset('已读取 '+p.w/1000+' × '+p.h/1000+' mm · '+(role==='extra'?'余料补件':'零件 '+String.fromCharCode(64+parts.length)))
@@ -288,21 +348,22 @@ function request(role){
  post(role)
 }
 $('sheet').onclick=()=>request('sheet');$('add').onclick=()=>request('read');$('pick').onclick=()=>request('extra');$('clear').onclick=clearAll
-document.oninput=e=>{if(saved.includes(e.target.id))unselect();if(e.target.id==='presets')return;if(['ew','eh'].includes(e.target.id)){spare=null;$('source').textContent='尺寸框'}if(e.target.id==='bands')manualBands=true;if(['use','bands'].includes(e.target.id))render();reset()}
+document.oninput=e=>{if(saved.includes(e.target.id))unselect();if(e.target.id==='presets')return;if(['ew','eh'].includes(e.target.id)){spare=null;$('source').textContent='尺寸框'}if(e.target.id==='bands')manualBands=true;if(['use','bands','kitMode'].includes(e.target.id))render();reset()}
 function mm(k){let x=$(k).value,n=Math.round(+x*1000);if(!x||n<0||n>10000000||!isFinite(n))throw Error('尺寸请输入 0 至 10000 mm');return n}
 function selectRow(row){
  activeCut=row.mode;picks=row.picks
  $('picks').replaceChildren()
  if(smart)picks.forEach(({tag,s,plans,rate},i)=>{
   let btn=document.createElement('button')
-  btn.innerHTML=tag+' · '+plans[0].n+' 套<br><b>'+s.w/1000+' × '+s.h/1000+' mm</b> · '+(100*rate).toFixed(1)+'%'
+  btn.innerHTML=tag+' · '+kitText(plans[0])+'<br><b>'+s.w/1000+' × '+s.h/1000+' mm</b> · '+(100*rate).toFixed(1)+'%'
   btn.title='完整套数占板率，不含加排及补件。点击切换，生成使用此尺寸。'
   btn.onclick=()=>chooseSize(i);$('picks').append(btn)
  })
  paintModes();chooseSize(comparison?picks.indexOf(row.best):0)
 }
 $('calc').onclick=()=>{reset('',true);try{
- const base={doc,bands:$('bands').checked,g:0,v:0,straight:mode!=='multi',two:mode==='two',fill:$('fill').checked,edge:$('edge').value}
+ const base={doc,bands:$('bands').checked,softBand:$('bands').checked&&!$('softBand').disabled&&$('softBand').checked,g:0,v:0,straight:mode!=='multi',two:mode==='two',fill:$('fill').checked,edge:$('edge').value}
+ if($('kitMode').checked){base.kits=activeKits().map(id=>{const k=kitLimits[id]||{unlimited:true};const maxSets=k.unlimited?null:Number(k.max);if(maxSets!=null&&(!Number.isSafeInteger(maxSets)||maxSets<1))throw Error(kitName(id)+'的上限请填正整数');return {id,name:kitName(id),maxSets}});base.fill=false}
  for(let k of fields)base[k]=mm(k)
  base[({上:'t',下:'b',左:'l',右:'r'})[base.edge]]+=mm('bite')
  if(!parts.length)throw Error('请先读取每套零件')
@@ -383,16 +444,16 @@ function draw(){
  }
  map.innerHTML=svg
  $('viewport').classList.add('ready')
- $('msg').textContent=(comparison?(mode==='auto'&&picks[chosen]===comparison.winner.best?'推荐 ':'已选 ')+cutNames[activeCut]+' · ':'')+a.n+' 套'+(more?' · 另加 '+more+' 件':'')+(a.bonus?' · 指定补件 '+a.bonus+' 件':'')+(smart?' · 总占板 ':' · 占板 ')+(100*a.used/s.w/s.h).toFixed(1)+'% · 余 '+((s.w*s.h-a.used)/1e12).toFixed(3)+' m²'
+ $('msg').textContent=(comparison?(mode==='auto'&&picks[chosen]===comparison.winner.best?'推荐 ':'已选 ')+cutNames[activeCut]+' · ':'')+kitText(a)+(more?' · 另加 '+more+' 件':'')+(a.bonus?' · 指定补件 '+a.bonus+' 件':'')+(smart?' · 总占板 ':' · 占板 ')+(100*a.used/s.w/s.h).toFixed(1)+'% · 余 '+((s.w*s.h-a.used)/1e12).toFixed(3)+' m²'
  if(enlarged&&off?.area)$('msg').textContent+=' · 最大空区 '+off.w/1000+' × '+off.h/1000+' mm'
- $('counts').innerHTML=parts.map((p,i)=>'<span>'+name(i)+(s.bands?'·组'+p.band:'')+' × '+a.counts[i]+(a.surplus[i]?' (含加排 '+a.surplus[i]+')':'')+'</span>').join('')+(a.bonus?'<span>补 × '+a.bonus+'</span>':'')
+ $('counts').innerHTML=parts.map((p,i)=>'<span>'+name(i)+(a.kitSets?'·'+kitName(p.kitId||1):'')+(s.bands?'·色'+p.band:'')+' × '+a.counts[i]+(a.surplus[i]?' (含加排 '+a.surplus[i]+')':'')+'</span>').join('')+(a.bonus?'<span>补 × '+a.bonus+'</span>':'')
  $('next').textContent=(index+1)+'/'+plans.length+' 换方案';$('next').disabled=$('prev').disabled=$('forward').disabled=plans.length<2;$('make').disabled=false
  $('number').textContent='方案 '+(index+1)+' / '+plans.length
  $('fit').textContent=zoom===1?'适应窗口':'适应窗口 · '+Math.round(zoom*100)+'%'
  $('minus').disabled=zoom===1;$('plus').disabled=zoom>=32
  let upper=Math.floor((s.w-s.l-s.r)*(s.h-s.t-s.b)/parts.reduce((x,p)=>x+p.w*p.h*p.n,0))
- $('limit').textContent=(smart?'推荐比例按成套面积计算　｜　':'')+(s.bands?'按底色分区 · ':'')+'咬口在'+s.edge+ (s.two?' · 二次裁切 '+feedLabel[s.edge]:s.straight?' · 滚刀 '+feedLabel[s.edge]:' · 多道裁切')+'　｜　'+s.w/1000+' × '+s.h/1000+' mm　｜　'+(upper===a.n?'已达到面积上限 '+upper+' 套':'本次找到 '+a.n+' 套 · 面积上限 '+upper+' 套（未必能排下）')
- $('legend').innerHTML=(s.two?'<div>深绿虚线 · 先分条　<span style="color:#9e3319">红虚线 · 再横切</span></div>':'')+items.map((p,i)=>i===parts.length&&!a.bonus?'':'<div><strong style="background:'+color(i)+';color:'+contrast(color(i))+'">'+name(i)+'</strong> '+(s.bands?'组'+p.band+' · ':'')+p.w/1000+' × '+p.h/1000+' mm'+(a.blocks.some(b=>b[0]===i&&b[5])?(a.blocks.some(b=>b[0]===i&&!b[5])?' · 横竖混排':' · 转 90°'):'')+'　<b>'+(i===parts.length?a.bonus:a.counts[i])+' 件</b>'+(a.surplus[i]?'（含加排 '+a.surplus[i]+' 件）':'')+'</div>').join('')
+ $('limit').textContent=(smart?'推荐比例按成套面积计算　｜　':'')+(s.bands?(s.softBand?'底色柔性分区 · ':'按底色分区 · '):'')+'咬口在'+s.edge+ (s.two?' · 二次裁切 '+feedLabel[s.edge]:s.straight?' · 滚刀 '+feedLabel[s.edge]:' · 多道裁切')+'　｜　'+s.w/1000+' × '+s.h/1000+' mm　｜　'+(a.kitSets?'完整套合计 '+a.n+' 套｜'+s.kits.map(k=>kitName(k.id)+' '+(a.kitSets[k.id]||0)+'/'+(k.maxSets??'不限')).join(' · ')+'｜优先兼顾各套，再排足有限套':upper===a.n?'已达到面积上限 '+upper+' 套':'本次找到 '+a.n+' 套 · 面积上限 '+upper+' 套（未必能排下）')
+ $('legend').innerHTML=(s.two?'<div>深绿虚线 · 先分条　<span style="color:#9e3319">红虚线 · 再横切</span></div>':'')+items.map((p,i)=>i===parts.length&&!a.bonus?'':'<div><strong style="background:'+color(i)+';color:'+contrast(color(i))+'">'+name(i)+'</strong> '+(a.kitSets&&i<parts.length?kitName(p.kitId||1)+' · ':'')+(s.bands?'色组'+p.band+' · ':'')+p.w/1000+' × '+p.h/1000+' mm'+(a.blocks.some(b=>b[0]===i&&b[5])?(a.blocks.some(b=>b[0]===i&&!b[5])?' · 横竖混排':' · 转 90°'):'')+'　<b>'+(i===parts.length?a.bonus:a.counts[i])+' 件</b>'+(a.surplus[i]?'（含加排 '+a.surplus[i]+' 件）':'')+'</div>').join('')
 }
 $('viewport').onclick=()=>{if(!enlarged&&plans.length)post('expand')}
 $('viewport').onkeydown=e=>{if(!enlarged&&['Enter',' '].includes(e.key)){e.preventDefault();$('viewport').click()}}
@@ -406,6 +467,6 @@ document.addEventListener('keydown',e=>{
  else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();movePlan(e.key==='ArrowLeft'?-1:1)}
 })
 new ResizeObserver(()=>{if(plans.length)draw()}).observe($('viewport'))
-$('make').onclick=()=>{let a=plans[index],cmd=wire(s,items,a);if(cmd.length>700||a.blocks.reduce((n,b)=>n+b[3]*b[4],0)>1000)return reset('本版单次最多 1000 件，复杂排版请减少种类或套数');post(cmd)}
+$('make').onclick=()=>{try{let a=plans[index],cmd=wire(s,items,a);if(cmd.length>700)throw Error('此方案的出图指令过长，请换方案或减少套数');if(a.blocks.reduce((n,b)=>n+b[3]*b[4],0)>1000)throw Error('单次最多 1000 件，请减少套数');post(cmd)}catch(e){$('msg').textContent=e.message}}
 render();showMargins();paintModes();post('ready')
 </script></html>

@@ -124,8 +124,13 @@ function freeCut(s,parts,extra){
  }
  function find(n){
   let keys=new Map()
-  function accept(a){
+  function accept(a,aligned=false){
    if(!a)return
+   if(s.softConstraint){
+    const items=extra?parts.concat(extra):parts
+    if(!aligned)for(const p of alignFlanks(s,items,a))accept(p,true)
+    if(!validTrial({...s,bands:true,softBand:true},items,a))return
+   }
    // Adjacent blocks with the same item and orientation may describe the same layout.
    const corners=new Map()
    for(let [id,x,y,c,r,z] of a.blocks){
@@ -366,6 +371,11 @@ function roller(s,parts,extra,collect){
 function wire(s,items,plan){
  if(s.bands)checkBands(s,items,plan.blocks)
  if(s.edge&&s.straight!==false)knifeLines(s,items,plan.blocks)
+ if(s.kits||s.softBand){
+  checkGeometry(s,items,plan.blocks)
+  if(s.kits)checkKitPlan(s,items,plan)
+  if(s.softBand&&s.straight===false&&!guillotine(s,items,plan.blocks))throw Error('排布无法直切分离，请换方案')
+ }
  const enc=a=>a.map(n=>n.toString(36)).join('.')
  return ['CDRBOX1','board','make',s.doc,enc([s.w,s.h,s.g,s.v]),items.map(p=>[p.id,...[p.w,p.h].map(n=>n.toString(36))].join('.')).join('Q'),...plan.blocks.map(enc)].join(':')
 }
@@ -499,11 +509,11 @@ function compareCuts(base,parts,extra,smart){
   const s={...base,straight:mode!=='multi',two:mode==='two'}
   let picks=smart?recommendSheets(s,parts,extra):[{s,plans:solve(s,parts,extra)}]
   picks=picks.filter(p=>p.plans.length)
-  let best=picks.reduce((a,b)=>!a||b.plans[0].n>a.plans[0].n?b:a,null)
+  let best=picks.reduce((a,b)=>!a||compareKitPlans(base,b.plans[0],a.plans[0])>0?b:a,null)
   let plan=best?.plans[0]
   return {mode,picks,best,n:plan?.n||0,percent:plan?100*plan.used/(best.s.w*best.s.h):0}
  })
- const winner=rows.reduce((a,b)=>b.n>a.n?b:a)
+ const winner=rows.reduce((a,b)=>b.best&&(!a.best||compareKitPlans(base,b.best.plans[0],a.best.plans[0])>0)?b:a)
  return {rows,winner:winner.n?winner:null}
 }
 
@@ -514,21 +524,35 @@ function hasBands(s,parts,extra){
 function checkBands(s,items,blocks){
  const vertical=['上','下'].includes(s.edge),ranges=new Map()
  for(const [i,x,y,c,r,z] of blocks){
-  const p=items[i],a=vertical?x:y,b=a+(vertical?c*(z?p.h:p.w):r*(z?p.w:p.h))
+  const p=items[i],w=z?p.h:p.w,h=z?p.w:p.h
+  const a=vertical?x:y,b=a+(vertical?c*w+(c-1)*(s.g||0):r*h+(r-1)*(s.v||0))
+  const f=vertical?y:x,e=f+(vertical?r*h+(r-1)*(s.v||0):c*w+(c-1)*(s.g||0))
   if(!p.band)throw Error('请确认每个零件的底色组')
-  const [l,h]=ranges.get(p.band)||[a,b]
-  ranges.set(p.band,[Math.min(l,a),Math.max(h,b)])
+  const q=ranges.get(p.band)||{min:a,max:b,boxes:[]}
+  q.min=Math.min(q.min,a);q.max=Math.max(q.max,b);q.boxes.push([a,b,f,e])
+  ranges.set(p.band,q)
  }
- let end=0
- for(const [a,b] of [...ranges.values()].sort((a,b)=>a[0]-b[0])){
-  if(a<end)throw Error('底色分区交叉，请重新计算')
-  end=b
+ const groups=[...ranges.values()].sort((a,b)=>a.min-b.min||a.max-b.max)
+ if(groups.every((a,i)=>!i||a.min>=groups[i-1].max))return
+ if(s.softBand&&groups.length===2){
+  const [left,right]=groups,cross=vertical?s.w-s.l-s.r:s.h-s.t-s.b
+  const lo=right.min,hi=left.max
+  // Only the central corridor may interlock. Both colors must retain their
+  // own outer flank, and every overlapping feed segment keeps left-before-right.
+  if(left.min<lo&&right.max>hi&&hi-lo<=Math.floor(cross*.30)){
+   function area(q,from,to){
+    return q.boxes.reduce((u,[a,b,f,e])=>u+Math.max(0,Math.min(b,to)-Math.max(a,from))*(e-f),0)
+   }
+   const ordered=left.boxes.every(([a,b,f,e])=>right.boxes.every(([c,d,g,h])=>!(f<h&&g<e)||b<=c))
+   if(ordered&&2*area(left,left.min,lo)>=area(left,left.min,left.max)&&2*area(right,hi,right.max)>=area(right,right.min,right.max))return
+  }
  }
+ throw Error('底色分区交叉，请重新计算')
 }
 function bandLayouts(s,parts,extra,smart){
  const vertical=['上','下'].includes(s.edge),W=s.w-s.l-s.r,H=s.h-s.t-s.b
  const cross=vertical?W:H,feed=vertical?H:W,items=extra?parts.concat(extra):parts
- const area=parts.reduce((a,p)=>a+p.w*p.h*p.n,0),upper=Math.floor(W*H/area)
+ const area=parts.reduce((a,p)=>a+p.w*p.h*p.n,0),upper=Math.min(s.target||Infinity,Math.floor(W*H/area))
  if(W<=0||H<=0||!area)throw Error('请检查尺寸和边距')
  if(upper>4000)throw Error('单板超过 4000 套，请检查尺寸')
  if(!upper)return []
@@ -602,7 +626,7 @@ function bandLayouts(s,parts,extra,smart){
  const cap=s.straight?32:12
  if(feeds.length>cap)feeds=Array.from({length:cap},(_,i)=>feeds[Math.round(i*(feeds.length-1)/(cap-1))])
  for(const f of feeds){
-  let lo=1,hi=Math.floor(cross*f/area)
+  let lo=1,hi=Math.min(upper,Math.floor(cross*f/area))
   if(smart&&hi>0) {if(!fit(1,f))continue;lo=2}
   while(lo<=hi){
    let mid=Math.ceil((lo+hi)/2)
@@ -724,8 +748,11 @@ function finishLayouts(s,items,plans){
    let key=a.blocks.map(b=>b.join('.')).sort().join(':')
    if(seen.has(key))continue
    seen.add(key)
-   if(s.bands)checkBands(s,items,a.blocks)
-   if(s.straight!==false&&s.edge)knifeLines(s,items,a.blocks)
+   try{
+    if(s.bands)checkBands(s,items,a.blocks)
+    if(s.straight!==false&&s.edge)knifeLines(s,items,a.blocks)
+    if(s.softBand){checkGeometry(s,items,a.blocks);if(s.straight===false&&!guillotine(s,items,a.blocks))continue}
+   }catch(e){if(s.softBand)continue;throw e}
    out.push({...a,rest:offcut(s,items,a.blocks)})
   }
  }
@@ -865,12 +892,12 @@ function compactChoices(s,parts,lower,smart,extra){
  }catch(e){if(e!==stop)throw e}
  return results
 }
-function solve(s,parts,extra){
+function solveLegacy(s,parts,extra){
  const old=initialSolve(s,parts,extra)
  const added=compactChoices(s,parts,old[0]?.n||1,false,extra).flatMap(q=>q.plans)
  return finishLayouts(s,extra?parts.concat(extra):parts,old.concat(added))
 }
-function recommendSheets(s,parts,extra){
+function recommendLegacy(s,parts,extra){
  const items=extra?parts.concat(extra):parts
  const old=initialSheets(s,parts,extra)
  const choices=old.concat(compactChoices(s,parts,1,true,extra))
@@ -882,4 +909,303 @@ function recommendSheets(s,parts,extra){
   if(!old.includes(q)&&(extra||s.fill))plans.push(...initialSolve(q.s,parts,extra))
   return {...q,plans:finishLayouts(q.s,items,plans),tag:lean===most?'省铁 · 套数最多':q===lean?'省铁优先':'套数优先'}
  })
+}
+
+// Optional group-aware planning. The old single-kit algorithm remains the
+// geometry engine; a candidate demand is represented by one exact super-kit.
+// In group mode no individual main-piece surplus is permitted.
+function kitGroups(s,parts){
+ if(!Array.isArray(s.kits)||!s.kits.length)throw Error('请至少建立一个套组')
+ const all=new Map()
+ for(const k of s.kits){
+  const id=String(k.id)
+  if(!id||all.has(id)||k.maxSets!=null&&(!Number.isSafeInteger(k.maxSets)||k.maxSets<1))throw Error('套组和套数上限无效，请填写正整数')
+  all.set(id,{id,max:k.maxSets??Infinity,ids:[],area:0})
+ }
+ for(let i=0;i<parts.length;i++){
+  const p=parts[i],k=all.get(String(p.kitId??s.kits[0].id))
+  if(!k||!Number.isSafeInteger(p.n)||p.n<1)throw Error('请给每个零件选择套组，并填写正确件数')
+  k.ids.push(i);k.area+=p.n*p.w*p.h
+ }
+ return [...all.values()].filter(k=>k.ids.length)
+}
+function kitScore(s,p){
+ const a=p.kitSets
+ if(!s.kits||!a)return [p.n]
+ const active=Object.values(a).filter(n=>n>0).length
+ const capped=s.kits.reduce((n,k)=>n+(k.maxSets==null?0:a[k.id]||0),0)
+ return [active,capped,p.n]
+}
+function compareKitPlans(s,a,b){
+ const x=kitScore(s,a),y=kitScore(s,b)
+ for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i]
+ return 0
+}
+// Shift each complete ink family to its own outer flank. This finds
+// staircase seams without weakening any of the physical/cut checks.
+function alignFlanks(s,items,plan){
+ const vertical=['上','下'].includes(s.edge),idx=vertical?1:2
+ const low=vertical?s.l:s.t,high=vertical?s.w-s.r:s.h-s.b,groups=new Map()
+ for(const b of plan.blocks){
+  const [i,x,y,c,r,z]=b,p=items[i],a=vertical?x:y
+  const end=a+(vertical?c*(z?p.h:p.w)+(c-1)*(s.g||0):r*(z?p.w:p.h)+(r-1)*(s.v||0))
+  const q=groups.get(p.band)||[a,end]
+  q[0]=Math.min(q[0],a);q[1]=Math.max(q[1],end);groups.set(p.band,q)
+ }
+ if(groups.size!==2)return []
+ const keys=[...groups.keys()]
+ return [keys,keys.slice().reverse()].map(([A,B])=>{
+  const shifts=new Map([[A,low-groups.get(A)[0]],[B,high-groups.get(B)[1]]])
+  return {...plan,blocks:plan.blocks.map(b=>{let a=b.slice();a[idx]+=shifts.get(items[a[0]].band);return a})}
+ })
+}
+function checkGeometry(s,items,blocks){
+ const boxes=[],g=s.g||0,v=s.v||0
+ for(const [i,x,y,c,r,z] of blocks){
+  const p=items[i]
+  if(!p||![i,x,y,c,r,z].every(Number.isSafeInteger)||c<1||r<1||z<0||z>1||z&&!p.rot)throw Error('零件尺寸、数量或转向无效')
+  const w=z?p.h:p.w,h=z?p.w:p.h,X=x+c*(w+g),Y=y+r*(h+v)
+  if(x<s.l||y<s.t||X>s.w-s.r+g||Y>s.h-s.b+v)throw Error('零件超出可用板面或咬口')
+  for(const [a,b,d,e] of boxes)if(x<d&&X>a&&y<e&&Y>b)throw Error('零件重叠或间距不足')
+  boxes.push([x,y,X,Y])
+ }
+ return boxes
+}
+function guillotine(s,items,blocks){
+ const boxes=checkGeometry(s,items,blocks)
+ function splits(a){
+  if(a.length<2)return true
+  for(const j of [0,1]){
+   const sorted=a.slice().sort((x,y)=>x[j]-y[j])
+   let end=sorted[0][j+2]
+   for(let i=1;i<sorted.length;i++){
+    if(sorted[i][j]>=end)return splits(sorted.slice(0,i))&&splits(sorted.slice(i))
+    end=Math.max(end,sorted[i][j+2])
+   }
+  }
+  return false
+ }
+ if(splits(boxes))return true
+ const n=blocks.reduce((a,b)=>a+b[3]*b[4],0)
+ if(n>1000)return false
+ // A compact regular block can itself be divided at its grid boundaries.
+ const pieces=[],g=s.g||0,v=s.v||0
+ for(const [i,x,y,c,r,z] of blocks){
+  const p=items[i],w=(z?p.h:p.w)+g,h=(z?p.w:p.h)+v
+  for(let a=0;a<c;a++)for(let b=0;b<r;b++)pieces.push([x+a*w,y+b*h,x+(a+1)*w,y+(b+1)*h])
+ }
+ return splits(pieces)
+}
+function checkKitPlan(s,items,plan){
+ if(!Array.isArray(plan.counts)||!plan.kitSets||items.length-plan.counts.length<0||items.length-plan.counts.length>1)throw Error('请重新计算套组')
+ const parts=items.slice(0,plan.counts.length),extra=items.length>parts.length?items.at(-1):null
+ if(extra&&parts.some(p=>p.id===extra.id))throw Error('指定补件不能使用套组里的原件')
+ const groups=kitGroups(s,parts),actual=items.map(()=>0)
+ if(Object.keys(plan.kitSets).length!==groups.length)throw Error('套组统计不一致')
+ for(const [i,x,y,c,r,z] of plan.blocks)actual[i]+=c*r
+ let n=0
+ for(const group of groups){
+  const sets=plan.kitSets[group.id]
+  if(!Number.isSafeInteger(sets)||sets<0||sets>group.max)throw Error('套数超过上限或数量无效')
+  n+=sets
+  for(const i of group.ids)if(actual[i]!==sets*parts[i].n||actual[i]!==plan.counts[i])throw Error('套组数量不完整，请重新计算')
+ }
+ if(n!==plan.n||!n||extra&&actual.at(-1)!==plan.bonus||!extra&&plan.bonus)throw Error('套数统计不一致')
+}
+function softAllowed(s,parts,extra){
+ return !!(s.bands&&s.softBand&&new Set((extra?parts.concat(extra):parts).map(p=>p.band)).size===2)
+}
+function validTrial(s,items,p){
+ try{
+  checkGeometry(s,items,p.blocks)
+  if(s.bands)checkBands(s,items,p.blocks)
+  if(s.edge&&s.straight!==false)knifeLines(s,items,p.blocks)
+  if(s.softBand&&s.straight===false&&!guillotine(s,items,p.blocks))return false
+  return true
+ }catch{return false}
+}
+function solveWithBand(s,parts,extra,fast=false){
+ const items=extra?parts.concat(extra):parts
+ const plain={...s,softBand:false},strict=fast?initialSolve(plain,parts,extra):solveLegacy(plain,parts,extra)
+ if(!softAllowed(s,parts,extra)){
+  if(!fast)return strict
+  const usable=strict.filter(p=>validTrial(s,items,p))
+  if(usable.length||s.straight!==false)return usable
+  return compactChoices(plain,parts,1,false,extra).flatMap(a=>a.plans).filter(p=>validTrial(s,items,p))
+ }
+ // Start with the strict solution. Flexible candidates never replace it unless
+ // they pass physical bounds, genuine guillotine cuts and ordered color flanks.
+ const flex={...s,bands:false,softConstraint:true}
+ let candidates=strict.filter(p=>validTrial(s,items,p))
+ for(const fill of s.fill!==false?[true,false]:[false]){
+  const q={...flex,fill}
+  let found=s.straight===false?
+   [...freeCut(q,parts,extra),...(parts.some(p=>p.rot)?freeCut({...q,mixed:true},parts,extra):[])]:roller(q,parts,extra)
+  candidates.push(...found.flatMap(p=>[p,...alignFlanks(s,items,p)]).filter(p=>validTrial(s,items,p)))
+ }
+ if(s.straight===false&&(!fast||!candidates.length)){
+  candidates.push(...compactChoices({...flex,fill:false},parts,candidates.length?Math.max(...candidates.map(p=>p.n)):1,false,extra).flatMap(a=>a.plans).flatMap(p=>[p,...alignFlanks(s,items,p)]).filter(p=>validTrial(s,items,p)))
+ }
+ if(!candidates.length)return []
+ return finishLayouts(s,items,rankLayouts(candidates))
+}
+function demandPlans(s,parts,groups,vector,extra,fast=false){
+ const ids=[],ps=[],expect=parts.map(()=>0),kitSets={}
+ for(let j=0;j<groups.length;j++){
+  const k=groups[j],q=vector[j]
+  kitSets[k.id]=q
+  for(let i of k.ids)expect[i]=q*parts[i].n
+ }
+ expect.forEach((n,i)=>{if(n){ids.push(i);ps.push({...parts[i],n})}})
+ if(!ps.length)return []
+ const q={...s,kits:undefined,target:1,fill:false}
+ const items=extra?parts.concat(extra):parts,actualItems=extra?ps.concat(extra):ps
+ const options=solveWithBand(q,ps,extra,fast),plans=[]
+ for(const p of options){
+  if(p.n!==1||p.counts.some((n,i)=>n!==ps[i].n)||!validTrial(q,actualItems,p))continue
+  const a={...p,n:vector.reduce((a,b)=>a+b,0),kitSets:{...kitSets},counts:expect.slice(),surplus:expect.map(()=>0),added:[],blocks:p.blocks.map(([i,...v])=>[ids[i]??parts.length,...v])}
+  if(!validTrial(s,items,a))continue
+  try{checkKitPlan(s,items,a)}catch{continue}
+  plans.push(a)
+ }
+ return plans
+}
+function kitSearchOne(s,parts,extra){
+ const groups=kitGroups(s,parts),W=s.w-s.l-s.r,H=s.h-s.t-s.b,area=W*H
+ if(!groups.length||W<=0||H<=0)throw Error('请检查套组、铁皮尺寸和边距')
+ if(extra&&parts.some(p=>p.id===extra.id))throw Error('指定补件不能使用套组里的原件')
+ const limits=groups.map(k=>Math.max(0,Math.min(4000,k.max,Math.floor(area/k.area),...k.ids.map(i=>{
+  const p=parts[i],g=s.g||0,v=s.v||0
+  return Math.floor(Math.max(Math.floor((W+g)/(p.w+g))*Math.floor((H+v)/(p.h+v)),p.rot?Math.floor((W+g)/(p.h+g))*Math.floor((H+v)/(p.w+v)):0)/p.n)
+ }))))
+ const cache=new Map(),good=[],n=groups.length
+ const cost=vec=>vec.reduce((a,q,i)=>a+q*groups[i].area,0)
+ const total=vec=>vec.reduce((a,q)=>a+q,0)
+ const score=vec=>({n:total(vec),kitSets:Object.fromEntries(groups.map((g,i)=>[g.id,vec[i]]))})
+ function cmp(a,b){
+  return compareKitPlans(s,score(a),score(b))||cost(a)-cost(b)
+ }
+ let best=null,budget=n<=2?48:64
+ function fit(vec){
+  const key=vec.join()
+  if(cache.has(key))return cache.get(key)
+  if(!total(vec)||total(vec)>4000||cost(vec)>area||vec.some((q,i)=>q>limits[i])||budget<=0)return null
+  budget--
+  const plans=demandPlans(s,parts,groups,vec,null,true)
+  const result=plans.length?{vec:vec.slice(),plans}:null
+  cache.set(key,result)
+  if(result){good.push(result);if(!best||cmp(vec,best.vec)>0)best=result}
+  return result
+ }
+ const natural=groups.map((_,i)=>i).filter(i=>limits[i])
+ const ordered=natural.slice().sort((a,b)=>(groups[b].max!==Infinity)-(groups[a].max!==Infinity)||groups[a].area-groups[b].area||a-b)
+ const seed=limits.map(n=>n?1:0)
+ if(!fit(seed)){
+  for(const order of [ordered,natural.slice().reverse(),natural.slice().sort((a,b)=>groups[a].area-groups[b].area)]){
+   const vec=limits.map(()=>0)
+   for(let i of order){vec[i]=1;if(!fit(vec))vec[i]=0}
+  }
+ }
+ // The largest possible capped orders take precedence after every feasible
+ // group has been represented. Unbounded groups share the remaining stock;
+ // multiple traversal orders retain alternatives when shapes differ.
+ const start=best
+ if(start){
+  const orders=[ordered,ordered.slice().reverse(),natural]
+  for(const order of orders){
+   if(budget<=0)break
+   const vec=start.vec.slice()
+   for(let i of order){
+    const original=vec[i]
+    let lo=original+1,hi=Math.min(limits[i],Math.floor((area-cost(vec))/groups[i].area)+original,4000-total(vec)+original),chosen=original
+    if(lo>hi)continue
+    vec[i]=hi
+    if(fit(vec))chosen=hi
+    else{
+     hi--
+     while(lo<=hi&&budget>0){
+      let mid=Math.floor((lo+hi)/2);vec[i]=mid
+      if(fit(vec)){chosen=mid;lo=mid+1}else hi=mid-1
+     }
+    }
+    vec[i]=chosen
+   }
+  }
+ }
+ return {groups,best,good}
+}
+function kitSearch(s,parts,extra){
+ const flex=kitSearchOne(s,parts,extra)
+ if(!softAllowed(s,parts,extra))return flex
+ // A different feasible path through the bounded search can lead to a
+ // different demand vector. Always keep the unrelaxed search as a baseline.
+ const strict=kitSearchOne({...s,softBand:false},parts,extra)
+ let best=flex.best
+ if(strict.best&&(!best||compareKitPlans(s,strict.best.plans[0],best.plans[0])>0))best=strict.best
+ return {groups:flex.groups,best,good:flex.good.concat(strict.good)}
+}
+function finalKits(s,parts,groups,vec,extra,fallback=[]){
+ const items=extra?parts.concat(extra):parts
+ let plans=demandPlans(s,parts,groups,vec,extra)
+ if(!plans.length){
+  plans=fallback.map(p=>({...p,bonus:0})).filter(p=>validTrial(s,items,p))
+ }
+ return finishLayouts(s,items,plans)
+}
+function solve(s,parts,extra){
+ if(s.kits?.length){
+  const {groups,best}=kitSearch(s,parts,extra)
+  return best?finalKits(s,parts,groups,best.vec,extra,best.plans):[]
+ }
+ return solveWithBand(s,parts,extra)
+}
+function trimSheet(s,items,plan){
+ const boxes=checkGeometry(s,items,plan.blocks)
+ if(!boxes.length)return null
+ const minX=Math.min(...boxes.map(p=>p[0])),minY=Math.min(...boxes.map(p=>p[1]))
+ const w=Math.max(...boxes.map(p=>p[2]))-minX-(s.g||0)+s.l+s.r
+ const h=Math.max(...boxes.map(p=>p[3]))-minY-(s.v||0)+s.t+s.b
+ const q={...s,w,h},p={...plan,blocks:plan.blocks.map(([i,x,y,...a])=>[i,x-minX+s.l,y-minY+s.t,...a])}
+ return {s:q,plan:p}
+}
+function mainArea(parts,plan){
+ return parts.reduce((a,p,i)=>a+(plan.counts[i]-(plan.surplus[i]||0))*p.w*p.h,0)
+}
+function recommendSheets(s,parts,extra){
+ if(s.kits?.length){
+  const {groups,best,good}=kitSearch(s,parts,extra)
+  if(!best)return []
+  const items=extra?parts.concat(extra):parts
+  const choices=[]
+  for(const entry of good)for(const p of entry.plans){
+   if(kitScore(s,p)[0]!==kitScore(s,best.plans[0])[0])continue
+   const q=trimSheet(s,parts,p)
+   if(q)choices.push({...q,vec:entry.vec,rate:mainArea(parts,p)/(q.s.w*q.s.h)})
+  }
+  if(!choices.length)return []
+  const order=(a,b)=>compareKitPlans(s,a.plan,b.plan)||a.rate-b.rate
+  const most=choices.reduce((a,b)=>order(b,a)>0?b:a)
+  const lean=choices.reduce((a,b)=>b.rate>a.rate+1e-12||Math.abs(b.rate-a.rate)<=1e-12&&order(b,a)>0?b:a)
+  return (lean===most?[most]:[lean,most]).map(q=>({
+   s:q.s,rate:q.rate,tag:lean===most?'省铁 · 套数最多':q===lean?'省铁优先':'套数优先',
+   plans:finalKits(q.s,parts,groups,q.vec,extra,[q.plan])
+  })).filter(q=>q.plans.length)
+ }
+ if(!softAllowed(s,parts,extra))return recommendLegacy({...s,softBand:false},parts,extra)
+ const old=recommendLegacy({...s,softBand:false},parts,extra).map(q=>({...q,s:{...q.s,softBand:true}}))
+ const items=extra?parts.concat(extra):parts
+ const choices=old.slice(),first=solveWithBand(s,parts,extra)
+ const targets=new Set([first[0]?.n||0,Math.floor((first[0]?.n||0)/2),1])
+ for(const n of targets){
+  if(!n)continue
+  const plans=n===first[0]?.n?first:solveWithBand({...s,target:n},parts,extra)
+  for(const p of plans){
+   const q=trimSheet(s,items,p)
+   if(q&&validTrial(q.s,items,q.plan))choices.push({s:q.s,plans:[q.plan],rate:mainArea(parts,p)/(q.s.w*q.s.h)})
+  }
+ }
+ if(!choices.length)return []
+ const most=choices.reduce((a,b)=>b.plans[0].n>a.plans[0].n||b.plans[0].n===a.plans[0].n&&b.rate>a.rate?b:a)
+ const lean=choices.reduce((a,b)=>b.rate>a.rate+1e-12||Math.abs(b.rate-a.rate)<=1e-12&&b.plans[0].n>a.plans[0].n?b:a)
+ return (lean===most?[most]:[lean,most]).map(q=>({...q,plans:finishLayouts(q.s,items,q.plans),tag:lean===most?'省铁 · 套数最多':q===lean?'省铁优先':'套数优先'})).filter(q=>q.plans.length)
 }

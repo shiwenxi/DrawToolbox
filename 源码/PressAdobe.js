@@ -334,38 +334,93 @@ function refreshLinks(){
 
 var doc,tmp,units,dialogs,output=null,old=[],i,j,mark=o.action==='mark'||o.action==='clearMarks',prefix=mark?'工艺标注 · DB-':'印前确认 · DB-',K=72/25.4,boxes=[],w,h,plan,ink,originX=0,originY=0;
 function error(s){throw Error(s)}
+// Photoshop's UnitValue can introduce tiny fractional roundoff even though
+// canvas and PNG pixels are integer. Never accept a real one-pixel change.
+function spotPixel(v){
+ var n=Number(v),i=Math.round(n);
+ if(!isFinite(n)||i<1||i>85000000||Math.abs(n-i)>.001)error('无法确认 Photoshop 画布的整数像素尺寸，请检查画布后重试');
+ return i
+}
+function spotSize(d){return [spotPixel(d.width.as('px')),spotPixel(d.height.as('px'))]}
+function spotID(v){
+ var id=String(v).replace(/^\s+|\s+$/g,'');
+ return /^[1-9][0-9]*$/.test(id)?id:null
+}
+// Prefer Photoshop's real document identifier. Legacy DOM implementations
+// may not expose Document.id; the Action Manager returns the active ID.
+function spotDocumentID(d){
+ var id=null,key;
+ try{
+  key=stringIDToTypeID('documentID');
+  var ref=new ActionReference();
+  ref.putProperty(stringIDToTypeID('property'),key);
+  ref.putEnumerated(stringIDToTypeID('document'),stringIDToTypeID('ordinal'),stringIDToTypeID('targetEnum'));
+  id=spotID(executeActionGet(ref).getInteger(key))
+ }catch(e){}
+ if(!id)try{id=spotID(d.id)}catch(e){}
+ if(!id)error('无法读取 Photoshop 文档 ID，为避免写入错文件，未生成专色通道');
+ return id
+}
+function spotExpected(w,h){
+ if(typeof w!=='number'||typeof h!=='number'||!isFinite(w)||!isFinite(h)||w<1||h<1||w!==Math.round(w)||h!==Math.round(h)||w>85000000/h)error('遮罩像素数据无效，请重新生成');
+ return [w,h]
+}
+function spotSameSize(a,b){return a[0]===b[0]&&a[1]===b[1]}
+function spotSizeText(a){return a[0]+'×'+a[1]+' px'}
+function verifySpotSource(){
+ var expected=spotID(o.sourceID),current=spotDocumentID(doc);
+ if(!expected)error('原稿文档 ID 无效，请重新生成');
+ if(current!==expected)error('当前 Photoshop 文档已切换，请返回原稿重新生成');
+ var source=spotExpected(o.sourceW,o.sourceH),mask=spotExpected(o.pw,o.ph),actual=spotSize(doc);
+ if(!spotSameSize(source,mask))error('遮罩尺寸 '+spotSizeText(mask)+' 与原稿 '+spotSizeText(source)+' 不一致，未生成');
+ if(!spotSameSize(actual,source))error('当前画布尺寸 '+spotSizeText(actual)+' 与原稿 '+spotSizeText(source)+' 不一致，请重新生成');
+ return mask
+}
 function psChannel(){
- var name=o.channel,prior=null,ch=null,saved=doc.activeChannels,selection=null,stored=false;
- if(String(doc.id)!==o.sourceID||doc.width.as('px')!==o.pw||doc.height.as('px')!==o.ph)error('文件或尺寸已切换，请重新生成');
+ var expected=verifySpotSource(),name=o.channel,prior=null,ch=null,saved=doc.activeChannels,selection=null,stored=false,selectionSaved=false,priorRenamed=false;
+ if(name!=='W1'&&name!=='W2')error('专色通道名称无效');
  try{prior=doc.channels.getByName(name)}catch(e){}
  if(prior&&prior.kind!==ChannelType.SPOTCOLOR)error(name+' 已被其他类型通道占用');
  if(prior&&!confirm('已存在 '+name+' 专色通道，替换原版？'))return '已取消，原通道未改动';
+ var count=doc.channels.length,duplicating=false;
  try{
-  tmp=app.open(new File(o.path));var count=doc.channels.length;tmp.channels[0].duplicate(doc);tmp.close(SaveOptions.DONOTSAVECHANGES);tmp=null;app.activeDocument=doc;
+  tmp=app.open(new File(o.path));
+  var opened=spotSize(tmp);
+  if(!spotSameSize(opened,expected))error('打开的遮罩尺寸 '+spotSizeText(opened)+' 与原稿 '+spotSizeText(expected)+' 不一致，未生成');
+  duplicating=true;
+  var imported=tmp.channels[0].duplicate(doc);
+  if(doc.channels.length!==count+1)error('无法导入遮罩，原通道未改动');
+  ch=imported||doc.channels[count];duplicating=false;
+  tmp.close(SaveOptions.DONOTSAVECHANGES);tmp=null;app.activeDocument=doc;
   try{doc.selection.bounds;stored=true}catch(e){}
-  if(stored){selection=doc.channels.add();doc.selection.store(selection);doc.selection.deselect()}
-  if(doc.channels.length<=count+(stored?1:0))error('无法导入遮罩');ch=doc.channels[count];ch.name='DrawBar '+name;ch.kind=ChannelType.SPOTCOLOR;
+  if(stored){selection=doc.channels.add();doc.selection.store(selection);selectionSaved=true;doc.selection.deselect()}
+  ch.name='DrawBar '+name;ch.kind=ChannelType.SPOTCOLOR;
   var col=new SolidColor();col.rgb.hexValue=name==='W1'?'33B2E0':'F551AC';ch.color=col;ch.opacity=100;
-  
-  if(prior)prior.name='DrawBar previous '+name;
+  if(prior){prior.name='DrawBar previous '+name;priorRenamed=true}
   ch.name=name;if(ch.name!==name)error('通道重名');
   if(prior)prior.remove();ch=null;
   return '已生成专色通道 '+name
  }finally{
+  // A failed import must not leave the temporary PNG or half-created
+  // channel in the user's document. All mutations are also history-guarded.
+  if(tmp){try{tmp.close(SaveOptions.DONOTSAVECHANGES)}catch(e){}tmp=null;try{app.activeDocument=doc}catch(e){}}
+  if(duplicating&&!ch&&doc.channels.length===count+1)try{ch=doc.channels[count]}catch(e){}
   if(ch)try{ch.remove()}catch(e){}
-  if(prior&&ch)try{prior.name=name}catch(e){}
-  if(selection){try{doc.selection.load(selection)}catch(e){}try{selection.remove()}catch(e){}}
+  if(prior&&ch&&priorRenamed)try{prior.name=name}catch(e){}
+  if(selection){if(selectionSaved)try{doc.selection.load(selection)}catch(e){}try{selection.remove()}catch(e){}}
   try{doc.activeChannels=saved}catch(e){try{doc.activeChannels=doc.componentChannels}catch(e){}}
  }
 }
 function capture(){
- var W=doc.width.as('px'),H=doc.height.as('px');if(W*H>85000000)error('画布超过 8500 万像素，请先在副本上分区处理');
+ var size=spotSize(doc),W=size[0],H=size[1];if(W>85000000/H)error('画布超过 8500 万像素，请先在副本上分区处理');
+ // Capture the original identity and size BEFORE creating/activating a copy.
+ var id=o.action==='capture'?spotDocumentID(doc):null;
  tmp=doc.duplicate('DrawBar UV Preview');tmp.activeChannels=tmp.componentChannels;
  if(tmp.mode!==DocumentMode.RGB)tmp.changeMode(ChangeMode.RGB);
  tmp.bitsPerChannel=BitsPerChannelType.EIGHT;
  for(var ci=tmp.channels.length-1;ci>=0;ci--)if(tmp.channels[ci].kind!==ChannelType.COMPONENT)tmp.channels[ci].remove();
  tmp.saveAs(new File(o.path),new PNGSaveOptions(),true,Extension.LOWERCASE);
- return 'SOURCE:'+doc.id
+ return id?'SOURCE:'+id+':'+W+':'+H:'ART'
 }
 function aiPath(z,owner){
  var item=(owner||output).pathItems.add();item.setEntirePath([[originX+K*z[1],originY-K*z[2]],[originX+K*z[3],originY-K*z[4]]]);item.filled=false;item.stroked=true;item.strokeWidth=z[5]*K;item.strokeColor=ink;return item
@@ -490,11 +545,13 @@ try{
   units=app.preferences.rulerUnits;app.preferences.rulerUnits=Units.PIXELS;
   if(o.action==='capture')return capture();
   if(o.action==='channel'){
-   var answer='',failure=null;
+   verifySpotSource(); // Preflight before creating any history state.
+   var answer='',failure=null,beforeSpot=doc.activeHistoryState;
    $.global.drawBarWritePlate461=function(){try{answer=psChannel()}catch(err){failure=err}};
    try{doc.suspendHistory('绘图工具箱 · '+o.channel+' '+(o.channel==='W2'?'光油':(o.solo?'白墨去黑':'全垫白墨')),'$.global.drawBarWritePlate461()')}
+   catch(err){failure=err}
    finally{delete $.global.drawBarWritePlate461}
-   if(failure)throw failure;
+   if(failure){try{doc.activeHistoryState=beforeSpot}catch(ignore){}throw failure}
    return answer||'未能写入专色通道'
   }
   K=doc.resolution/25.4;w=doc.width.as('px')/K;h=doc.height.as('px')/K;
